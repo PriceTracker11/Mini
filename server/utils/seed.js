@@ -96,6 +96,7 @@ const seedDatabase = async ({ closeConnection = true } = {}) => {
           category: categoryDoc._id,
           categorySlug: item.categorySlug,
           description: item.description,
+          imageUrl: item.imageUrl,
           variant: item.variant,
           lowestPrice: Math.round(bestPrice * 0.94),
           highestPrice: maxMrp,
@@ -139,6 +140,7 @@ const seedDatabase = async ({ closeConnection = true } = {}) => {
             discount,
             currency: 'INR',
             productUrl: l.productUrl,
+            imageUrl: item.imageUrl,
             sellerName: l.seller,
             availability: 'in_stock',
             rating: 4.3,
@@ -215,36 +217,35 @@ const seedDatabase = async ({ closeConnection = true } = {}) => {
   }
 
   // 7. Seed 15 Realistic Deals connected to actual product records
-  const dealCount = await CommunityDeal.countDocuments();
-  if (dealCount < 15) {
-    const sampleProducts = await Product.find({ isGrocery: false }).limit(15).lean();
-    const adminDoc = await User.findOne({ email: 'admin@pricetrack.local' }).lean();
-    const expiresNextWeek = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
+  const sampleProducts = await Product.find({ isGrocery: false }).limit(15).lean();
+  const adminDoc = await User.findOne({ email: 'admin@pricetrack.local' }).lean();
+  const expiresNextWeek = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
 
-    for (const prod of sampleProducts) {
-      const listing = await ProductListing.findOne({ productId: prod._id }).sort({ price: 1 }).lean();
-      if (!listing) continue;
-      const normUrl = listing.productUrl.toLowerCase().split('?')[0].replace(/\/+$/, '');
-      await CommunityDeal.findOneAndUpdate(
-        { normalizedUrl: normUrl },
-        {
-          $setOnInsert: {
-            submittedBy: adminDoc?._id,
-            title: `${prod.name} - ${listing.discount || 15}% off on ${listing.storeName}`,
-            description: `Verified catalog deal for ${prod.brand} (${prod.modelNumber}).`,
-            productUrl: listing.productUrl,
-            normalizedUrl: normUrl,
-            storeName: listing.storeName,
-            dealPrice: listing.price,
-            regularPrice: listing.mrp,
-            currency: listing.currency || 'INR',
-            status: 'approved',
-            expiresAt: expiresNextWeek,
-          },
+  for (const prod of sampleProducts) {
+    const listing = await ProductListing.findOne({ productId: prod._id }).sort({ price: 1 }).lean();
+    if (!listing) continue;
+    const normUrl = listing.productUrl.toLowerCase().trim().replace(/\/+$/, '');
+    await CommunityDeal.findOneAndUpdate(
+      { title: `${prod.name} - ${listing.discount || 15}% off on ${listing.storeName}` },
+      {
+        $set: {
+          productUrl: listing.productUrl,
+          normalizedUrl: normUrl,
+          storeName: listing.storeName,
+          dealPrice: listing.price,
+          regularPrice: listing.mrp,
+          currency: listing.currency || 'INR',
+          expiresAt: expiresNextWeek,
         },
-        { upsert: true }
-      );
-    }
+        $setOnInsert: {
+          submittedBy: adminDoc?._id,
+          title: `${prod.name} - ${listing.discount || 15}% off on ${listing.storeName}`,
+          description: `Verified catalog deal for ${prod.brand} (${prod.modelNumber}).`,
+          status: 'approved',
+        },
+      },
+      { upsert: true }
+    );
   }
 
   logger.info(`Idempotent seed complete: ${upsertedCount} products upserted across ${allCategories.length} categories.`);

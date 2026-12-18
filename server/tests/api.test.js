@@ -267,4 +267,38 @@ describe('PriceTrack Backend Integration & Unit Tests', () => {
       .send({ status: 'approved' });
     expect(modRes.status).toBe(200);
   });
+
+  it('allows admin to update product prices and notifies alert/watchlist users', async () => {
+    // Also add product to user wishlist (watchlist)
+    const wishRes = await request(app)
+      .post('/api/wishlist/items')
+      .set('Authorization', `Bearer ${userToken}`)
+      .send({ productId: sampleProductId, targetPrice: 59000 });
+    expect([200, 201]).toContain(wishRes.status);
+
+    const listingsRes = await request(app)
+      .get(`/api/admin/products/${sampleProductId}/listings`)
+      .set('Authorization', `Bearer ${adminToken}`);
+    expect(listingsRes.status).toBe(200);
+    expect(listingsRes.body.data.listings.length).toBeGreaterThan(0);
+
+    const listingId = listingsRes.body.data.listings[0]._id;
+    const updateRes = await request(app)
+      .put(`/api/admin/products/${sampleProductId}`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        listings: [{ _id: listingId, price: 58000 }],
+      });
+
+    expect(updateRes.status).toBe(200);
+    expect(updateRes.body.data.product.currentBestPrice).toBe(58000);
+    expect(updateRes.body.data.notificationsSent).toBeGreaterThanOrEqual(1);
+
+    const notifRes = await request(app)
+      .get('/api/alerts/notifications/all')
+      .set('Authorization', `Bearer ${userToken}`);
+    expect(notifRes.status).toBe(200);
+    expect(notifRes.body.data.notifications.length).toBeGreaterThanOrEqual(1);
+    expect(notifRes.body.data.notifications[0].message).toContain('58,000');
+  });
 });

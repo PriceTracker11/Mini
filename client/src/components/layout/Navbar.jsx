@@ -21,7 +21,7 @@ import api from '../../services/api';
 
 export const Navbar = () => {
   const { t, i18n } = useTranslation();
-  const { user, isAuthenticated, isAdmin, logout, unreadCount, notifications, markAllRead } = useAuth();
+  const { user, isAuthenticated, isAdmin, logout, unreadCount, notifications, markAllRead, markOneRead } = useAuth();
   const { currency, setCurrency, supportedCurrencies, formatPrice } = useCurrency();
   const { theme, toggleTheme } = useTheme();
   const navigate = useNavigate();
@@ -230,15 +230,53 @@ export const Navbar = () => {
                           </button>
                         )}
                       </div>
-                      <div className="max-h-64 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800">
+                      <div className="max-h-72 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800">
                         {notifications.length === 0 ? (
                           <p className="text-xs text-slate-500 py-4 text-center">No notifications yet.</p>
                         ) : (
-                          notifications.slice(0, 8).map((n) => (
-                            <div key={n._id} className="py-2 text-xs">
-                              <div className="font-semibold text-slate-800 dark:text-slate-200">{n.title}</div>
-                              <div className="text-slate-600 dark:text-slate-400 mt-0.5">{n.message}</div>
-                            </div>
+                          notifications.slice(0, 10).map((n) => (
+                            <button
+                              key={n._id}
+                              type="button"
+                              onClick={() => {
+                                if (!n.isRead) markOneRead(n._id);
+                                setShowNotifications(false);
+                                if (n.productId) {
+                                  navigate(`/products/${n.productId}`);
+                                }
+                              }}
+                              className={`w-full text-left py-2.5 px-1.5 rounded text-xs transition-colors hover:bg-slate-50 dark:hover:bg-slate-800/70 ${
+                                !n.isRead ? 'bg-emerald-50/50 dark:bg-emerald-950/20' : ''
+                              }`}
+                            >
+                              <div className="flex items-start justify-between gap-2">
+                                <div className="font-semibold text-slate-800 dark:text-slate-200">
+                                  {n.title}
+                                </div>
+                                {!n.isRead && (
+                                  <span className="mt-1 h-2 w-2 rounded-full bg-emerald-500 shrink-0" />
+                                )}
+                              </div>
+                              <div className="text-slate-600 dark:text-slate-400 mt-0.5 leading-relaxed">
+                                {n.message}
+                              </div>
+                              {n.meta?.previousPrice > 0 && n.meta?.price !== undefined && (
+                                <div className="mt-1 flex items-center gap-2 text-[11px] font-medium">
+                                  <span className="line-through text-slate-400">
+                                    ₹{Number(n.meta.previousPrice).toLocaleString('en-IN')}
+                                  </span>
+                                  <span className="text-emerald-700 dark:text-emerald-400 font-bold">
+                                    ₹{Number(n.meta.price).toLocaleString('en-IN')}
+                                  </span>
+                                  {n.meta.difference > 0 && (
+                                    <span className="rounded bg-emerald-100 dark:bg-emerald-900/50 px-1.5 py-0.5 text-[10px] text-emerald-800 dark:text-emerald-300">
+                                      {n.meta.price < n.meta.previousPrice ? 'Save' : 'Diff'} ₹
+                                      {Number(n.meta.difference).toLocaleString('en-IN')}
+                                    </span>
+                                  )}
+                                </div>
+                              )}
+                            </button>
                           ))
                         )}
                       </div>

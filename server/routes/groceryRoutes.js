@@ -104,6 +104,7 @@ router.post('/optimize-basket', async (req, res, next) => {
           subtotal += match.price * qty;
           coveredCount += 1;
           storeItems.push({
+            listingId: match._id,
             productId: pid,
             productName: match.productName,
             unitPrice: match.price,
@@ -154,6 +155,7 @@ router.post('/optimize-basket', async (req, res, next) => {
         splitSubtotal += candidates[0].price * qty;
         storesUsed.add(candidates[0].storeName);
         splitAssignments.push({
+          listingId: candidates[0]._id,
           productId: pid,
           productName: candidates[0].productName,
           storeName: candidates[0].storeName,

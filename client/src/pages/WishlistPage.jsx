@@ -5,6 +5,7 @@ import { Trash2, Bell, Share2, Plus } from 'lucide-react';
 import api from '../services/api';
 import { useAuth } from '../context/AuthContext';
 import { useCurrency } from '../context/CurrencyContext';
+import { ProductImage } from '../components/common/ProductImage';
 import { useToast } from '../context/ToastContext';
 
 export const WishlistPage = () => {
@@ -139,17 +140,25 @@ export const WishlistPage = () => {
                   const diff = item.targetPrice ? prod.currentBestPrice - item.targetPrice : null;
                   return (
                     <div key={item._id} className="py-3 flex flex-wrap items-center justify-between gap-4">
-                      <div>
-                        <Link
-                          to={`/products/${prod._id}`}
-                          className="text-sm font-semibold hover:text-emerald-600"
-                        >
-                          {prod.name}
-                        </Link>
-                        <div className="text-xs text-slate-500 mt-0.5">
-                          Current: {formatPrice(prod.currentBestPrice, prod.currency)}
-                          {item.targetPrice && ` | Target: ${formatPrice(item.targetPrice, prod.currency)}`}
-                          {diff !== null && ` | Diff: ${diff > 0 ? '+' : ''}${formatPrice(diff, prod.currency)}`}
+                      <div className="flex items-center gap-3 min-w-0">
+                        <ProductImage
+                          src={prod.imageUrl}
+                          alt={prod.name}
+                          categorySlug={prod.categorySlug}
+                          className="h-12 w-12 shrink-0"
+                        />
+                        <div className="min-w-0">
+                          <Link
+                            to={`/products/${prod._id}`}
+                            className="text-sm font-semibold hover:text-emerald-600 block truncate"
+                          >
+                            {prod.name}
+                          </Link>
+                          <div className="text-xs text-slate-500 mt-0.5">
+                            Current: {formatPrice(prod.currentBestPrice, prod.currency)}
+                            {item.targetPrice && ` | Target: ${formatPrice(item.targetPrice, prod.currency)}`}
+                            {diff !== null && ` | Diff: ${diff > 0 ? '+' : ''}${formatPrice(diff, prod.currency)}`}
+                          </div>
                         </div>
                       </div>
                       <button

@@ -13,10 +13,12 @@ const Coupon = require('../models/Coupon');
 const Review = require('../models/Review');
 const CommunityDeal = require('../models/CommunityDeal');
 const ProductListing = require('../models/ProductListing');
+const PriceHistory = require('../models/PriceHistory');
 const SupportTicket = require('../models/SupportTicket');
 const seedDatabase = require('../utils/seed');
 const { validateRetailerUrl } = require('../utils/urlValidator');
 const { repairMissingImages } = require('../services/imageService');
+const { evaluateAndNotifyPriceChange } = require('../services/priceAlertEvaluator');
 const { protect, authorize } = require('../middleware/auth');
 const { getJobStatus, runPriceCheckCycle } = require('../jobs/priceCheckJob');
 const { recalculateProductRating } = require('../controllers/reviewController');
@@ -392,21 +394,187 @@ router.get('/products', async (req, res, next) => {
   }
 });
 
+const recalculateProductStats = async (product) => {
+  const allListings = await ProductListing.find({ productId: product._id });
+  if (allListings.length > 0) {
+    const prices = allListings.map((l) => Number(l.price)).filter((p) => Number.isFinite(p) && p >= 0);
+    if (prices.length > 0) {
+      const minPrice = Math.min(...prices);
+      const maxPrice = Math.max(...prices);
+      const avgPrice = Math.round(prices.reduce((sum, p) => sum + p, 0) / prices.length);
+      product.currentBestPrice = minPrice;
+      product.lowestPrice = product.lowestPrice > 0 ? Math.min(product.lowestPrice, minPrice) : minPrice;
+      product.highestPrice = Math.max(product.highestPrice || 0, maxPrice);
+      product.averagePrice = avgPrice;
+    }
+  }
+  await product.save();
+  return allListings;
+};
+
+const handleAdminProductUpdate = async (productId, body) => {
+  const product = await Product.findById(productId);
+  if (!product) return null;
+
+  const previousBestPrice = Number(product.currentBestPrice || 0);
+  const { name, brand, modelNumber, description, imageUrl, currentBestPrice, categorySlug, quantity, unit, listings } = body;
+
+  if (name !== undefined) product.name = name;
+  if (brand !== undefined) product.brand = brand;
+  if (modelNumber !== undefined) product.modelNumber = modelNumber;
+  if (description !== undefined) product.description = description;
+  if (imageUrl !== undefined) product.imageUrl = imageUrl;
+  if (categorySlug !== undefined) product.categorySlug = categorySlug;
+  if (quantity !== undefined) product.quantity = Number(quantity);
+  if (unit !== undefined) product.unit = unit;
+
+  let priceChanged = false;
+
+  if (Array.isArray(listings) && listings.length > 0) {
+    for (const item of listings) {
+      if (!item._id || item.price === undefined) continue;
+      const listing = await ProductListing.findOne({ _id: item._id, productId: product._id });
+      if (!listing) continue;
+
+      const nextPrice = Number(item.price);
+      if (!Number.isFinite(nextPrice) || nextPrice < 0) continue;
+
+      const nextMrp = item.mrp !== undefined ? Number(item.mrp) : listing.mrp;
+      if (listing.price !== nextPrice) {
+        priceChanged = true;
+        await PriceHistory.create({
+          productId: product._id,
+          storeId: listing.storeId,
+          price: nextPrice,
+          currency: listing.currency || product.currency || 'INR',
+          availability: listing.availability || 'in_stock',
+          checkedAt: new Date(),
+          dataSource: 'admin-manual',
+        });
+      }
+
+      listing.price = nextPrice;
+      if (Number.isFinite(nextMrp) && nextMrp >= 0) {
+        listing.mrp = nextMrp;
+      }
+      if (item.discount !== undefined && Number.isFinite(Number(item.discount))) {
+        listing.discount = Math.max(0, Math.min(99, Math.round(Number(item.discount))));
+      } else {
+        listing.discount = listing.mrp > nextPrice ? Math.round(((listing.mrp - nextPrice) / listing.mrp) * 100) : 0;
+      }
+      if (item.availability && ['in_stock', 'limited', 'out_of_stock'].includes(item.availability)) {
+        listing.availability = item.availability;
+      }
+      if (item.sellerName !== undefined) {
+        listing.sellerName = String(item.sellerName).trim();
+      }
+      listing.lastUpdated = new Date();
+      await listing.save();
+    }
+    await recalculateProductStats(product);
+  } else if (currentBestPrice !== undefined) {
+    const nextBest = Number(currentBestPrice);
+    if (Number.isFinite(nextBest) && nextBest >= 0) {
+      if (nextBest !== previousBestPrice) {
+        priceChanged = true;
+      }
+      product.currentBestPrice = nextBest;
+      if (product.lowestPrice === 0 || nextBest < product.lowestPrice) {
+        product.lowestPrice = nextBest;
+      }
+      if (nextBest > (product.highestPrice || 0)) {
+        product.highestPrice = nextBest;
+      }
+      await product.save();
+
+      const firstListing = await ProductListing.findOne({ productId: product._id }).sort({ price: 1 });
+      if (firstListing && priceChanged) {
+        firstListing.price = nextBest;
+        firstListing.discount = firstListing.mrp > nextBest ? Math.round(((firstListing.mrp - nextBest) / firstListing.mrp) * 100) : 0;
+        firstListing.lastUpdated = new Date();
+        await firstListing.save();
+
+        await PriceHistory.create({
+          productId: product._id,
+          storeId: firstListing.storeId,
+          price: nextBest,
+          currency: firstListing.currency || product.currency || 'INR',
+          availability: firstListing.availability || 'in_stock',
+          checkedAt: new Date(),
+          dataSource: 'admin-manual',
+        });
+      }
+    }
+  } else {
+    await product.save();
+  }
+
+  const updatedListings = await ProductListing.find({ productId: product._id }).sort({ price: 1 }).lean();
+  let notificationsSent = 0;
+
+  if (priceChanged || Number(product.currentBestPrice) !== previousBestPrice) {
+    const evalResult = await evaluateAndNotifyPriceChange({
+      product,
+      previousBestPrice,
+      newBestPrice: product.currentBestPrice,
+      source: 'admin',
+    });
+    notificationsSent = evalResult.notificationsSent;
+  }
+
+  return { product, listings: updatedListings, notificationsSent };
+};
+
+router.get('/products/:id/listings', async (req, res, next) => {
+  try {
+    const product = await Product.findById(req.params.id).lean();
+    if (!product) return next(new AppError('Product not found', 404));
+    const listings = await ProductListing.find({ productId: product._id }).sort({ price: 1 }).lean();
+    return sendSuccess(res, { product, listings }, 'Product listings retrieved');
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.put('/listings/:id/price', async (req, res, next) => {
+  try {
+    const { price, mrp } = req.body;
+    const nextPrice = Number(price);
+    if (!Number.isFinite(nextPrice) || nextPrice < 0) {
+      return next(new AppError('Valid non-negative price is required', 400));
+    }
+
+    const listing = await ProductListing.findById(req.params.id);
+    if (!listing) return next(new AppError('Listing not found', 404));
+
+    const product = await Product.findById(listing.productId);
+    if (!product) return next(new AppError('Parent product not found', 404));
+
+    const previousBestPrice = Number(product.currentBestPrice || 0);
+    const result = await handleAdminProductUpdate(product._id, {
+      listings: [{ _id: listing._id, price: nextPrice, mrp }],
+    });
+
+    return sendSuccess(
+      res,
+      {
+        product: result.product,
+        listings: result.listings,
+        notificationsSent: result.notificationsSent,
+        previousBestPrice,
+      },
+      'Listing price updated'
+    );
+  } catch (error) {
+    next(error);
+  }
+});
+
 router.put('/products/:id', async (req, res, next) => {
   try {
-    const { name, brand, modelNumber, description, imageUrl, currentBestPrice, categorySlug } = req.body;
-    const update = {};
-    if (name !== undefined) update.name = name;
-    if (brand !== undefined) update.brand = brand;
-    if (modelNumber !== undefined) update.modelNumber = modelNumber;
-    if (description !== undefined) update.description = description;
-    if (imageUrl !== undefined) update.imageUrl = imageUrl;
-    if (currentBestPrice !== undefined) update.currentBestPrice = Number(currentBestPrice);
-    if (categorySlug !== undefined) update.categorySlug = categorySlug;
-
-    const product = await Product.findByIdAndUpdate(req.params.id, update, { new: true });
-    if (!product) return next(new AppError('Product not found', 404));
-    return sendSuccess(res, { product }, 'Product updated');
+    const result = await handleAdminProductUpdate(req.params.id, req.body);
+    if (!result) return next(new AppError('Product not found', 404));
+    return sendSuccess(res, result, 'Product updated');
   } catch (error) {
     next(error);
   }
@@ -467,19 +635,9 @@ router.post('/groceries', async (req, res, next) => {
 
 router.put('/groceries/:id', async (req, res, next) => {
   try {
-    const { name, brand, quantity, unit, imageUrl, currentBestPrice, categorySlug } = req.body;
-    const update = {};
-    if (name !== undefined) update.name = name;
-    if (brand !== undefined) update.brand = brand;
-    if (quantity !== undefined) update.quantity = Number(quantity);
-    if (unit !== undefined) update.unit = unit;
-    if (imageUrl !== undefined) update.imageUrl = imageUrl;
-    if (currentBestPrice !== undefined) update.currentBestPrice = Number(currentBestPrice);
-    if (categorySlug !== undefined) update.categorySlug = categorySlug;
-
-    const product = await Product.findByIdAndUpdate(req.params.id, update, { new: true });
-    if (!product) return next(new AppError('Grocery product not found', 404));
-    return sendSuccess(res, { product }, 'Grocery product updated');
+    const result = await handleAdminProductUpdate(req.params.id, req.body);
+    if (!result) return next(new AppError('Grocery product not found', 404));
+    return sendSuccess(res, result, 'Grocery product updated');
   } catch (error) {
     next(error);
   }

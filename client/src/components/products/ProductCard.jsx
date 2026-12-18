@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Star, TrendingDown, Smartphone, Laptop, Headphones, Watch, Tv, ShoppingBasket, Package } from 'lucide-react';
 import { useCurrency } from '../../context/CurrencyContext';
@@ -25,6 +25,9 @@ const CategoryIcon = ({ slug, className = 'h-12 w-12 text-slate-400' }) => {
 export const ProductCard = ({ product }) => {
   const { currency, formatPrice, formatOriginalPrice } = useCurrency();
   const [imgError, setImgError] = useState(false);
+  useEffect(() => {
+    setImgError(false);
+  }, [product.imageUrl]);
   const bestListing = product.bestListing || (product.listings && product.listings[0]) || null;
   const displayPrice = bestListing ? bestListing.price : product.currentBestPrice;
   const originalCurrency = product.currency || 'INR';

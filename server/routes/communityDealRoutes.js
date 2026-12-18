@@ -5,7 +5,23 @@ const { protect, optionalAuth } = require('../middleware/auth');
 const { AppError } = require('../middleware/errorHandler');
 const { sendSuccess } = require('../utils/apiResponse');
 
-const normalizeUrl = (url = '') => url.trim().toLowerCase().split('?')[0].replace(/\/+$/, '');
+const normalizeUrl = (url = '') => {
+  const trimmed = url.trim();
+  try {
+    const parsed = new URL(trimmed);
+    const keepParams = new URLSearchParams();
+    for (const key of ['k', 'q', 'query']) {
+      if (parsed.searchParams.has(key)) {
+        keepParams.set(key, parsed.searchParams.get(key));
+      }
+    }
+    const qs = keepParams.toString();
+    const base = `${parsed.protocol}//${parsed.hostname}${parsed.pathname}`.toLowerCase().replace(/\/+$/, '');
+    return qs ? `${base}?${qs.toLowerCase()}` : base;
+  } catch {
+    return trimmed.toLowerCase().split('?')[0].replace(/\/+$/, '');
+  }
+};
 
 router.get('/', optionalAuth, async (req, res, next) => {
   try {

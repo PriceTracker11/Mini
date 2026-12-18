@@ -1,10 +1,11 @@
 import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { RefreshCw, Check, X, Trash2, Mail, Database } from 'lucide-react';
+import { RefreshCw, Check, X, Trash2, Mail, Database, Pencil } from 'lucide-react';
 import api from '../services/api';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import { useCurrency } from '../context/CurrencyContext';
+import { ProductImage } from '../components/common/ProductImage';
 
 export const AdminPage = () => {
   const { isAdmin } = useAuth();
@@ -16,6 +17,16 @@ export const AdminPage = () => {
   const [prodSearch, setProdSearch] = useState('');
   const [grocSearch, setGrocSearch] = useState('');
   const [activeTab, setActiveTab] = useState('overview');
+  const [editingItem, setEditingItem] = useState(null);
+  const [editForm, setEditForm] = useState({
+    name: '',
+    brand: '',
+    modelNumber: '',
+    description: '',
+    currentBestPrice: '',
+    listings: [],
+  });
+  const [loadingListings, setLoadingListings] = useState(false);
 
   const { data: overview } = useQuery({
     queryKey: ['adminOverview'],
@@ -101,6 +112,92 @@ export const AdminPage = () => {
       queryClient.invalidateQueries({ queryKey: ['adminGroceries'] });
     },
   });
+
+  const openEditModal = async (item) => {
+    setEditingItem(item);
+    setEditForm({
+      name: item.name || '',
+      brand: item.brand || '',
+      modelNumber: item.modelNumber || '',
+      description: item.description || '',
+      currentBestPrice: item.currentBestPrice ?? '',
+      listings: [],
+    });
+    setLoadingListings(true);
+    try {
+      const res = await api.get(`/admin/products/${item._id}/listings`);
+      const fetchedListings = res.data?.data?.listings || [];
+      setEditForm((prev) => ({
+        ...prev,
+        listings: fetchedListings.map((l) => ({
+          _id: l._id,
+          storeName: l.storeName,
+          price: l.price,
+          mrp: l.mrp || l.price,
+          discount: l.discount ?? (l.mrp > l.price ? Math.round(((l.mrp - l.price) / l.mrp) * 100) : 0),
+          availability: l.availability || 'in_stock',
+          sellerName: l.sellerName || '',
+        })),
+      }));
+    } catch {
+      addToast('Could not load store listings for this product.', 'error');
+    } finally {
+      setLoadingListings(false);
+    }
+  };
+
+  const updateProductPriceMutation = useMutation({
+    mutationFn: ({ id, isGrocery, payload }) =>
+      api.put(isGrocery ? `/admin/groceries/${id}` : `/admin/products/${id}`, payload),
+    onSuccess: (res) => {
+      const sentCount = res.data?.data?.notificationsSent || 0;
+      addToast(
+        sentCount > 0
+          ? `Price & details updated. ${sentCount} user notification(s) sent.`
+          : 'Price & details updated.',
+        'success'
+      );
+      setEditingItem(null);
+      queryClient.invalidateQueries({ queryKey: ['adminProducts'] });
+      queryClient.invalidateQueries({ queryKey: ['adminGroceries'] });
+      queryClient.invalidateQueries({ queryKey: ['products'] });
+      queryClient.invalidateQueries({ queryKey: ['product'] });
+      queryClient.invalidateQueries({ queryKey: ['priceHistory'] });
+      queryClient.invalidateQueries({ queryKey: ['compare'] });
+      queryClient.invalidateQueries({ queryKey: ['homeData'] });
+      queryClient.invalidateQueries({ queryKey: ['groceries'] });
+      queryClient.invalidateQueries({ queryKey: ['wishlist'] });
+    },
+    onError: (err) => addToast(err.response?.data?.message || 'Failed to update product.', 'error'),
+  });
+
+  const handleEditSubmit = (e) => {
+    e.preventDefault();
+    if (!editingItem) return;
+    const payload = {
+      name: editForm.name,
+      brand: editForm.brand,
+      modelNumber: editForm.modelNumber,
+      description: editForm.description,
+    };
+    if (editForm.listings.length > 0) {
+      payload.listings = editForm.listings.map((l) => ({
+        _id: l._id,
+        price: Number(l.price),
+        mrp: Number(l.mrp),
+        discount: Number(l.discount),
+        availability: l.availability,
+        sellerName: l.sellerName,
+      }));
+    } else {
+      payload.currentBestPrice = Number(editForm.currentBestPrice);
+    }
+    updateProductPriceMutation.mutate({
+      id: editingItem._id,
+      isGrocery: Boolean(editingItem.isGrocery),
+      payload,
+    });
+  };
 
   const toggleUserMutation = useMutation({
     mutationFn: (id) => api.put(`/admin/users/${id}/toggle`),
@@ -311,22 +408,41 @@ export const AdminPage = () => {
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                 {(adminProducts || []).map((p) => (
                   <tr key={p._id}>
-                    <td className="py-2.5 pr-4 font-semibold">{p.name}</td>
+                    <td className="py-2.5 pr-4 font-semibold">
+                      <div className="flex items-center gap-2.5">
+                        <ProductImage
+                          src={p.imageUrl}
+                          alt={p.name}
+                          categorySlug={p.categorySlug}
+                          className="h-9 w-9 shrink-0"
+                        />
+                        <span>{p.name}</span>
+                      </div>
+                    </td>
                     <td className="py-2.5 pr-4">{p.brand}</td>
                     <td className="py-2.5 pr-4">{p.categorySlug}</td>
                     <td className="py-2.5 pr-4">{formatPrice(p.currentBestPrice, p.currency)}</td>
                     <td className="py-2.5 text-right">
-                      <button
-                        onClick={() => {
-                          if (window.confirm(`Delete ${p.name}?`)) {
-                            deleteProductMutation.mutate(p._id);
-                          }
-                        }}
-                        className="text-rose-600 p-1"
-                        title="Delete product"
-                      >
-                        <Trash2 className="h-4 w-4" />
-                      </button>
+                      <div className="inline-flex items-center gap-1">
+                        <button
+                          onClick={() => openEditModal(p)}
+                          className="text-emerald-700 dark:text-emerald-400 p-1 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 rounded"
+                          title="Edit price & details"
+                        >
+                          <Pencil className="h-4 w-4" />
+                        </button>
+                        <button
+                          onClick={() => {
+                            if (window.confirm(`Delete ${p.name}?`)) {
+                              deleteProductMutation.mutate(p._id);
+                            }
+                          }}
+                          className="text-rose-600 p-1 hover:bg-rose-50 dark:hover:bg-rose-950/40 rounded"
+                          title="Delete product"
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </button>
+                      </div>
                     </td>
                   </tr>
                 ))}
@@ -362,24 +478,43 @@ export const AdminPage = () => {
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                 {(adminGroceries || []).map((g) => (
                   <tr key={g._id}>
-                    <td className="py-2.5 pr-4 font-semibold">{g.name}</td>
+                    <td className="py-2.5 pr-4 font-semibold">
+                      <div className="flex items-center gap-2.5">
+                        <ProductImage
+                          src={g.imageUrl}
+                          alt={g.name}
+                          categorySlug={g.categorySlug}
+                          className="h-9 w-9 shrink-0"
+                        />
+                        <span>{g.name}</span>
+                      </div>
+                    </td>
                     <td className="py-2.5 pr-4">{g.brand}</td>
                     <td className="py-2.5 pr-4">
                       {g.quantity} {g.unit}
                     </td>
                     <td className="py-2.5 pr-4">{formatPrice(g.currentBestPrice, g.currency)}</td>
                     <td className="py-2.5 text-right">
-                      <button
-                        onClick={() => {
-                          if (window.confirm(`Delete ${g.name}?`)) {
-                            deleteGroceryMutation.mutate(g._id);
-                          }
-                        }}
-                        className="text-rose-600 p-1"
-                        title="Delete grocery"
-                      >
-                        <Trash2 className="h-4 w-4" />
-                      </button>
+                      <div className="inline-flex items-center gap-1">
+                        <button
+                          onClick={() => openEditModal(g)}
+                          className="text-emerald-700 dark:text-emerald-400 p-1 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 rounded"
+                          title="Edit price & details"
+                        >
+                          <Pencil className="h-4 w-4" />
+                        </button>
+                        <button
+                          onClick={() => {
+                            if (window.confirm(`Delete ${g.name}?`)) {
+                              deleteGroceryMutation.mutate(g._id);
+                            }
+                          }}
+                          className="text-rose-600 p-1 hover:bg-rose-50 dark:hover:bg-rose-950/40 rounded"
+                          title="Delete grocery"
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </button>
+                      </div>
                     </td>
                   </tr>
                 ))}
@@ -433,6 +568,200 @@ export const AdminPage = () => {
             ))}
           </div>
         </section>
+      )}
+
+      {/* Edit Product / Grocery Price & Details Modal */}
+      {editingItem && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4">
+          <div className="w-full max-w-xl rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 shadow-xl max-h-[90vh] overflow-y-auto">
+            <div className="flex items-center justify-between mb-4">
+              <div>
+                <h3 className="text-base font-bold text-slate-900 dark:text-white">
+                  Edit Product Price & Details
+                </h3>
+                <p className="text-xs text-slate-500">
+                  Price changes automatically notify users watching or alerting on this item.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setEditingItem(null)}
+                className="p-1 rounded text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleEditSubmit} className="space-y-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-semibold mb-1">Product Name</label>
+                  <input
+                    type="text"
+                    required
+                    value={editForm.name}
+                    onChange={(e) => setEditForm((f) => ({ ...f, name: e.target.value }))}
+                    className="w-full rounded-md border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-1.5 text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold mb-1">Brand</label>
+                  <input
+                    type="text"
+                    required
+                    value={editForm.brand}
+                    onChange={(e) => setEditForm((f) => ({ ...f, brand: e.target.value }))}
+                    className="w-full rounded-md border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-1.5 text-sm"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold mb-1">Description</label>
+                <textarea
+                  rows={2}
+                  value={editForm.description}
+                  onChange={(e) => setEditForm((f) => ({ ...f, description: e.target.value }))}
+                  className="w-full rounded-md border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-1.5 text-sm"
+                />
+              </div>
+
+              {loadingListings ? (
+                <div className="h-20 rounded bg-slate-100 dark:bg-slate-800 animate-pulse" />
+              ) : editForm.listings.length > 0 ? (
+                <div className="space-y-2">
+                  <label className="block text-xs font-semibold">Store Listing Prices ({editingItem.currency || 'INR'})</label>
+                  <div className="space-y-3 rounded-md border border-slate-200 dark:border-slate-800 p-3 bg-slate-50 dark:bg-slate-950/60">
+                    {editForm.listings.map((l, idx) => (
+                      <div key={l._id} className="space-y-1.5 border-b last:border-b-0 border-slate-200 dark:border-slate-800 pb-2.5 last:pb-0 text-xs">
+                        <div className="flex items-center justify-between">
+                          <span className="font-semibold">{l.storeName}</span>
+                          <select
+                            value={l.availability}
+                            onChange={(e) => {
+                              const val = e.target.value;
+                              setEditForm((f) => ({
+                                ...f,
+                                listings: f.listings.map((item, i) =>
+                                  i === idx ? { ...item, availability: val } : item
+                                ),
+                              }));
+                            }}
+                            className="rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-2 py-0.5 text-[11px]"
+                          >
+                            <option value="in_stock">In Stock</option>
+                            <option value="limited">Limited</option>
+                            <option value="out_of_stock">Out of Stock</option>
+                          </select>
+                        </div>
+                        <div className="grid grid-cols-3 gap-2">
+                          <div>
+                            <span className="block text-[10px] text-slate-500">Price</span>
+                            <input
+                              type="number"
+                              min="0"
+                              step="any"
+                              required
+                              value={l.price}
+                              onChange={(e) => {
+                                const val = e.target.value;
+                                setEditForm((f) => ({
+                                  ...f,
+                                  listings: f.listings.map((item, i) => {
+                                    if (i !== idx) return item;
+                                    const pNum = Number(val);
+                                    const mNum = Number(item.mrp);
+                                    const disc = mNum > pNum && pNum >= 0 ? Math.round(((mNum - pNum) / mNum) * 100) : 0;
+                                    return { ...item, price: val, discount: disc };
+                                  }),
+                                }));
+                              }}
+                              className="w-full rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-2 py-1 text-xs"
+                            />
+                          </div>
+                          <div>
+                            <span className="block text-[10px] text-slate-500">MRP</span>
+                            <input
+                              type="number"
+                              min="0"
+                              step="any"
+                              value={l.mrp}
+                              onChange={(e) => {
+                                const val = e.target.value;
+                                setEditForm((f) => ({
+                                  ...f,
+                                  listings: f.listings.map((item, i) => {
+                                    if (i !== idx) return item;
+                                    const pNum = Number(item.price);
+                                    const mNum = Number(val);
+                                    const disc = mNum > pNum && pNum >= 0 ? Math.round(((mNum - pNum) / mNum) * 100) : 0;
+                                    return { ...item, mrp: val, discount: disc };
+                                  }),
+                                }));
+                              }}
+                              className="w-full rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-2 py-1 text-xs"
+                            />
+                          </div>
+                          <div>
+                            <span className="block text-[10px] text-slate-500">Discount %</span>
+                            <input
+                              type="number"
+                              min="0"
+                              max="99"
+                              value={l.discount}
+                              onChange={(e) => {
+                                const val = e.target.value;
+                                setEditForm((f) => ({
+                                  ...f,
+                                  listings: f.listings.map((item, i) =>
+                                    i === idx ? { ...item, discount: val } : item
+                                  ),
+                                }));
+                              }}
+                              className="w-full rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-2 py-1 text-xs"
+                            />
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              ) : (
+                <div>
+                  <label className="block text-xs font-semibold mb-1">
+                    Current Best Price ({editingItem.currency || 'INR'})
+                  </label>
+                  <input
+                    type="number"
+                    min="0"
+                    step="any"
+                    required
+                    value={editForm.currentBestPrice}
+                    onChange={(e) => setEditForm((f) => ({ ...f, currentBestPrice: e.target.value }))}
+                    className="w-full rounded-md border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-1.5 text-sm"
+                  />
+                </div>
+              )}
+
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setEditingItem(null)}
+                  className="rounded-md border border-slate-300 dark:border-slate-700 px-4 py-2 text-xs font-semibold"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={updateProductPriceMutation.isPending}
+                  className="rounded-md bg-slate-900 dark:bg-emerald-600 px-4 py-2 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-60"
+                >
+                  {updateProductPriceMutation.isPending ? 'Saving...' : 'Save & Notify Users'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
       )}
     </div>
   );

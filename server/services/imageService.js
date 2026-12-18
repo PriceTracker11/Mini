@@ -2,6 +2,7 @@ const axios = require('axios');
 const Product = require('../models/Product');
 const ProductListing = require('../models/ProductListing');
 const logger = require('../utils/logger');
+const { getEcommerceProductImage } = require('../utils/seedCatalogData');
 
 const validateImageUrl = async (url) => {
   if (!url || !/^https?:\/\//i.test(url)) return false;
@@ -63,7 +64,8 @@ const searchWikimediaImage = async (query) => {
 };
 
 const fetchAuthorizedProductImage = async (product) => {
-  const query = `${product.brand || ''} ${product.categorySlug || ''} ${product.name || ''}`.trim();
+  const catalogImg = getEcommerceProductImage(product.categorySlug, product.brand);
+  if (catalogImg) return catalogImg;
   if (product.isGrocery) {
     const offImg = await searchOpenFoodFactsImage(`${product.brand} ${product.categorySlug}`);
     if (offImg) return offImg;

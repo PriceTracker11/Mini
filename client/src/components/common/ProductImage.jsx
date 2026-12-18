@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Smartphone, Laptop, Headphones, Watch, Tv, ShoppingBasket, Package } from 'lucide-react';
 
 const CategoryIcon = ({ slug, className = 'h-12 w-12 text-slate-400' }) => {
@@ -28,6 +28,10 @@ const CategoryIcon = ({ slug, className = 'h-12 w-12 text-slate-400' }) => {
 export const ProductImage = ({ src, alt, categorySlug, className = 'h-40 w-full' }) => {
   const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState(false);
+  useEffect(() => {
+    setLoaded(false);
+    setError(false);
+  }, [src]);
   const validSrc = Boolean(src && /^https?:\/\//i.test(src) && !error);
 
   return (

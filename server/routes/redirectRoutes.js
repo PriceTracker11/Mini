@@ -5,6 +5,20 @@ const { validateRetailerUrl, buildRetailerSearchUrl } = require('../utils/urlVal
 const { AppError } = require('../middleware/errorHandler');
 const { sendSuccess } = require('../utils/apiResponse');
 
+const isSearchUrl = (url = '') => {
+  const lower = String(url).toLowerCase();
+  return (
+    lower.includes('/s?k=') ||
+    lower.includes('/s/?q=') ||
+    lower.includes('/search?q=') ||
+    lower.includes('/search?query=') ||
+    lower.includes('/searchb?q=') ||
+    lower.includes('/ps/?q=') ||
+    lower.includes('/search/') ||
+    lower.includes('/instamart/search')
+  );
+};
+
 router.get('/:listingId', async (req, res, next) => {
   try {
     const listing = await ProductListing.findById(req.params.listingId).populate('storeId').lean();
@@ -12,28 +26,37 @@ router.get('/:listingId', async (req, res, next) => {
       return next(new AppError('Product listing not found', 404));
     }
 
+    const storeSlug = listing.storeId?.slug || '';
+    const searchQuery = (listing.productName || listing.modelNumber || '').trim();
     const check = validateRetailerUrl(listing.productUrl);
-    if (check.valid) {
+
+    // For sample catalog listings with synthetic product paths, always route to a working retailer search page
+    const isSyntheticSample = listing.isSampleData && !isSearchUrl(listing.productUrl);
+
+    if (check.valid && !isSyntheticSample) {
+      if (req.query.go === '1') {
+        return res.redirect(302, listing.productUrl);
+      }
       return sendSuccess(
         res,
         {
           listingId: listing._id,
           storeName: listing.storeName,
           productUrl: listing.productUrl,
-          redirectType: 'exact',
+          redirectType: isSearchUrl(listing.productUrl) ? 'search' : 'exact',
           verifiedDomain: check.hostname,
           isSampleData: listing.isSampleData,
         },
-        'Exact product URL validated'
+        'Store URL validated'
       );
     }
 
-    // Option B: Fallback to exact product search results on the retailer
-    const storeSlug = listing.storeId?.slug || '';
-    const searchQuery = [listing.productName, listing.modelNumber].filter(Boolean).join(' ');
     const searchUrl = buildRetailerSearchUrl(storeSlug, searchQuery);
 
     if (searchUrl) {
+      if (req.query.go === '1') {
+        return res.redirect(302, searchUrl);
+      }
       return sendSuccess(
         res,
         {

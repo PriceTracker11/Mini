@@ -5,6 +5,7 @@ import api from '../services/api';
 import { useCurrency } from '../context/CurrencyContext';
 import { useToast } from '../context/ToastContext';
 import { openValidatedStoreUrl } from '../utils/redirectHelper';
+import { ProductImage } from '../components/common/ProductImage';
 
 const GUEST_CART_KEY = 'pricetrack_grocery_cart';
 
@@ -183,6 +184,12 @@ export const GroceryPage = () => {
                   className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 flex flex-col justify-between gap-3"
                 >
                   <div>
+                    <ProductImage
+                      src={p.imageUrl}
+                      alt={p.name}
+                      categorySlug={p.categorySlug}
+                      className="h-28 w-full mb-2.5"
+                    />
                     <div className="flex items-center justify-between text-xs text-slate-500">
                       <span className="font-semibold">{p.brand}</span>
                       <span className="rounded bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 text-[11px]">
@@ -333,6 +340,12 @@ export const GroceryPage = () => {
                           href={it.productUrl}
                           target="_blank"
                           rel="noopener noreferrer"
+                          onClick={(e) => {
+                            if (it.listingId) {
+                              e.preventDefault();
+                              openValidatedStoreUrl({ _id: it.listingId, productUrl: it.productUrl }, addToast);
+                            }
+                          }}
                           className="flex items-center justify-between text-[11px] text-emerald-700 dark:text-emerald-400 hover:underline"
                         >
                           <span className="truncate">{it.productName}</span>

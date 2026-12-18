@@ -23,6 +23,8 @@ import { useCurrency } from '../context/CurrencyContext';
 import { useToast } from '../context/ToastContext';
 import { PriceHistoryChart } from '../components/charts/PriceHistoryChart';
 import { ProductCard } from '../components/products/ProductCard';
+import { ProductImage } from '../components/common/ProductImage';
+import { openValidatedStoreUrl } from '../utils/redirectHelper';
 import { ErrorState } from '../components/common/StateViews';
 
 export const ProductDetailPage = () => {
@@ -199,21 +201,31 @@ export const ProductDetailPage = () => {
       {/* Top Product Overview */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         <div className="lg:col-span-2 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6">
-          <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500 mb-2">
-            <span className="font-semibold uppercase text-slate-700 dark:text-slate-300">{product.brand}</span>
-            <span>|</span>
-            <span>Model: {product.modelNumber}</span>
-            {product.isSampleData && (
-              <span className="rounded bg-slate-100 dark:bg-slate-800 px-2 py-0.5 font-medium text-slate-600 dark:text-slate-300">
-                Sample Catalog Data
-              </span>
-            )}
-          </div>
+          <div className="flex flex-col sm:flex-row gap-5">
+            <ProductImage
+              src={product.imageUrl}
+              alt={product.name}
+              categorySlug={product.categorySlug}
+              className="h-44 w-full sm:w-44 shrink-0"
+            />
+            <div className="flex-1 min-w-0">
+              <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500 mb-2">
+                <span className="font-semibold uppercase text-slate-700 dark:text-slate-300">{product.brand}</span>
+                <span>|</span>
+                <span>Model: {product.modelNumber}</span>
+                {product.isSampleData && (
+                  <span className="rounded bg-slate-100 dark:bg-slate-800 px-2 py-0.5 font-medium text-slate-600 dark:text-slate-300">
+                    Sample Catalog Data
+                  </span>
+                )}
+              </div>
 
-          <h1 className="text-2xl font-bold text-slate-900 dark:text-white">{product.name}</h1>
-          <p className="text-sm text-slate-600 dark:text-slate-300 mt-2 leading-relaxed">
-            {product.description}
-          </p>
+              <h1 className="text-2xl font-bold text-slate-900 dark:text-white">{product.name}</h1>
+              <p className="text-sm text-slate-600 dark:text-slate-300 mt-2 leading-relaxed">
+                {product.description}
+              </p>
+            </div>
+          </div>
 
           <div className="mt-5 flex flex-wrap items-baseline gap-4 pb-5 border-b border-slate-100 dark:border-slate-800">
             <div>
@@ -458,6 +470,10 @@ export const ProductDetailPage = () => {
                         href={listing.productUrl}
                         target="_blank"
                         rel="noopener noreferrer"
+                        onClick={(e) => {
+                          e.preventDefault();
+                          openValidatedStoreUrl(listing, addToast);
+                        }}
                         className="inline-flex items-center gap-1 rounded-md bg-slate-900 dark:bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-800"
                       >
                         Visit Store

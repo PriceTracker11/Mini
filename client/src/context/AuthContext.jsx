@@ -67,7 +67,10 @@ export const AuthProvider = ({ children }) => {
     });
 
     socket.on('notification:new', (notif) => {
-      setNotifications((prev) => [notif, ...prev]);
+      setNotifications((prev) => {
+        if (prev.some((n) => n._id === notif._id)) return prev;
+        return [notif, ...prev];
+      });
       setUnreadCount((prev) => prev + 1);
     });
 
@@ -113,6 +116,18 @@ export const AuthProvider = ({ children }) => {
     setUnreadCount(0);
   };
 
+  const markOneRead = async (notificationId) => {
+    try {
+      await api.put(`/alerts/notifications/${notificationId}/read`);
+      setNotifications((prev) =>
+        prev.map((n) => (n._id === notificationId ? { ...n, isRead: true } : n))
+      );
+      setUnreadCount((prev) => Math.max(0, prev - 1));
+    } catch (_err) {
+      // ignore
+    }
+  };
+
   return (
     <AuthContext.Provider
       value={{
@@ -128,6 +143,7 @@ export const AuthProvider = ({ children }) => {
         unreadCount,
         fetchNotifications,
         markAllRead,
+        markOneRead,
       }}
     >
       {children}
