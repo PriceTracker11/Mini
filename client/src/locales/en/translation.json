@@ -1,0 +1,61 @@
+{
+  "brand": "PriceTrack",
+  "tagline": "Compare smarter. Track prices. Buy when the price is right.",
+  "nav": {
+    "home": "Home",
+    "explore": "Explore Products",
+    "compare": "Compare Prices",
+    "history": "Price History",
+    "deals": "Deals",
+    "coupons": "Coupons",
+    "reviews": "Reviews",
+    "grocery": "Grocery Comparison",
+    "wishlist": "Wishlist",
+    "analytics": "My Analytics",
+    "ai": "GL-Mitra",
+    "profile": "Profile",
+    "admin": "Admin",
+    "login": "Sign In",
+    "register": "Create Account",
+    "logout": "Sign Out"
+  },
+  "hero": {
+    "title": "Compare multi-store prices and track historical drops before you buy.",
+    "subtitle": "Check real-time listings, inspect 90-day price trends, evaluate delivery charges by PIN code, and verify eligible coupons in one place.",
+    "searchPlaceholder": "Search products, brands, model numbers, or paste a product URL...",
+    "searchBtn": "Search",
+    "exploreBtn": "Explore Catalog",
+    "compareBtn": "Compare Specs"
+  },
+  "sections": {
+    "trending": "Trending Products",
+    "bestDeals": "Today's Best Deals",
+    "categories": "Popular Categories",
+    "recent": "Recently Added Products",
+    "priceDrops": "Products with Recent Price Drops",
+    "reviews": "Customer Reviews",
+    "howItWorks": "How PriceTrack Works",
+    "features": "Platform Capabilities"
+  },
+  "common": {
+    "loading": "Loading...",
+    "noResults": "No matching items found.",
+    "sampleBadge": "Sample Data",
+    "viewDetails": "View Details",
+    "addToWishlist": "Save to Wishlist",
+    "setAlert": "Set Price Alert",
+    "buyAt": "View at Store",
+    "cheapest": "Cheapest Listing",
+    "bestEffective": "Best Effective Price",
+    "fastestDelivery": "Fastest Delivery",
+    "submit": "Submit",
+    "cancel": "Cancel",
+    "save": "Save Changes",
+    "delete": "Delete"
+  },
+  "footer": {
+    "privacy": "Privacy Policy",
+    "terms": "Terms and Conditions",
+    "disclaimer": "Sample catalog prices and sample reviews are clearly labelled for academic demonstration."
+  }
+}
