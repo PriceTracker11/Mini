@@ -30,6 +30,9 @@ const STORES_DATA = [
   { name: 'Blinkit', slug: 'blinkit', domain: 'blinkit.com', storeType: 'grocery', adapterKey: 'blinkit', defaultDeliveryCharge: 25, freeDeliveryThreshold: 199, minimumOrderValue: 99, reliabilityScore: 91 },
   { name: 'Zepto', slug: 'zepto', domain: 'zeptonow.com', storeType: 'grocery', adapterKey: 'zepto', defaultDeliveryCharge: 20, freeDeliveryThreshold: 199, minimumOrderValue: 99, reliabilityScore: 90 },
   { name: 'Swiggy Instamart', slug: 'swiggy-instamart', domain: 'swiggy.com', storeType: 'grocery', adapterKey: 'swiggy-instamart', defaultDeliveryCharge: 30, freeDeliveryThreshold: 299, minimumOrderValue: 149, reliabilityScore: 89 },
+  { name: 'FirstCry', slug: 'firstcry', domain: 'firstcry.com', storeType: 'marketplace', adapterKey: 'firstcry', defaultDeliveryCharge: 50, freeDeliveryThreshold: 699, reliabilityScore: 88 },
+  { name: 'Licious', slug: 'licious', domain: 'licious.in', storeType: 'grocery', adapterKey: 'licious', defaultDeliveryCharge: 39, freeDeliveryThreshold: 499, reliabilityScore: 91 },
+  { name: 'FreshToHome', slug: 'freshtohome', domain: 'freshtohome.com', storeType: 'grocery', adapterKey: 'freshtohome', defaultDeliveryCharge: 39, freeDeliveryThreshold: 499, reliabilityScore: 90 },
 ];
 
 const seedDatabase = async ({ closeConnection = true } = {}) => {

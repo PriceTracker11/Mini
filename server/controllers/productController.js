@@ -11,6 +11,10 @@ const { sendSuccess } = require('../utils/apiResponse');
 const { calculateDealScore, predictPriceTrend } = require('../services/dealScoreService');
 const { validateRetailerUrl } = require('../utils/urlValidator');
 const ApiLog = require('../models/ApiLog');
+const {
+  importAndCompareUrls,
+  refreshProductLivePrices,
+} = require('../services/liveUrlExtractor');
 
 const listProducts = async (req, res, next) => {
   try {
@@ -121,14 +125,35 @@ const listProducts = async (req, res, next) => {
       return acc;
     }, {});
 
+    const isVerifiedAvailableListing = (l) =>
+      l &&
+      l.price !== null &&
+      l.price !== undefined &&
+      Number(l.price) > 0 &&
+      l.availability !== 'price_unavailable' &&
+      l.availability !== 'out_of_stock';
+
+    const sortListingsWithVerifiedFirst = (arr = []) =>
+      [...arr].sort((a, b) => {
+        const aOk = isVerifiedAvailableListing(a);
+        const bOk = isVerifiedAvailableListing(b);
+        if (aOk && !bOk) return -1;
+        if (!aOk && bOk) return 1;
+        if (aOk && bOk) return a.price - b.price;
+        return 0;
+      });
+
     const enriched = products.map((p) => {
-      const prodListings = listingsByProduct[String(p._id)] || [];
-      const bestListing = prodListings[0] || null;
+      const prodListings = sortListingsWithVerifiedFirst(listingsByProduct[String(p._id)] || []);
+      const verifiedListings = prodListings.filter(isVerifiedAvailableListing);
+      const bestListing = verifiedListings[0] || null;
       return {
         ...p,
+        currentBestPrice: bestListing ? bestListing.price : null,
         listings: prodListings,
         bestListing,
-        maxDiscount: prodListings.reduce((m, l) => Math.max(m, l.discount || 0), 0),
+        verifiedOfferCount: verifiedListings.length,
+        maxDiscount: verifiedListings.reduce((m, l) => Math.max(m, l.discount || 0), 0),
       };
     });
 
@@ -206,16 +231,40 @@ const getHomeHighlights = async (_req, res, next) => {
     const bestDealProductIds = [...new Set(allListings.map((l) => String(l.productId)))].slice(0, 8);
     const bestDeals = await Product.find({ _id: { $in: bestDealProductIds }, isGrocery: false }).lean();
 
+    const isVerifiedListing = (l) =>
+      l &&
+      l.price !== null &&
+      l.price !== undefined &&
+      Number(l.price) > 0 &&
+      l.availability !== 'price_unavailable' &&
+      l.availability !== 'out_of_stock';
+
+    const sortListingsWithVerifiedFirst = (arr = []) =>
+      [...arr].sort((a, b) => {
+        const aOk = isVerifiedListing(a);
+        const bOk = isVerifiedListing(b);
+        if (aOk && !bOk) return -1;
+        if (!aOk && bOk) return 1;
+        if (aOk && bOk) return a.price - b.price;
+        return 0;
+      });
+
     const attachBestListing = async (items) => {
       const ids = items.map((i) => i._id);
       const listings = await ProductListing.find({ productId: { $in: ids } }).sort({ price: 1 }).lean();
       return items.map((item) => {
-        const itemListings = listings.filter((l) => String(l.productId) === String(item._id));
+        const itemListings = sortListingsWithVerifiedFirst(
+          listings.filter((l) => String(l.productId) === String(item._id))
+        );
+        const verifiedListings = itemListings.filter(isVerifiedListing);
+        const bestListing = verifiedListings[0] || null;
         return {
           ...item,
+          currentBestPrice: bestListing ? bestListing.price : null,
           listings: itemListings,
-          bestListing: itemListings[0] || null,
-          maxDiscount: itemListings.reduce((m, l) => Math.max(m, l.discount || 0), 0),
+          bestListing,
+          verifiedOfferCount: verifiedListings.length,
+          maxDiscount: verifiedListings.reduce((m, l) => Math.max(m, l.discount || 0), 0),
         };
       });
     };
@@ -254,12 +303,21 @@ const getProductById = async (req, res, next) => {
       return next(new AppError('Product not found', 404));
     }
 
-    const [listings, specsDoc, priceHistory, coupons] = await Promise.all([
+    const [rawListings, specsDoc, priceHistory, coupons] = await Promise.all([
       ProductListing.find({ productId: product._id }).populate('storeId').sort({ price: 1 }).lean(),
       ProductSpecification.findOne({ productId: product._id }).lean(),
       PriceHistory.find({ productId: product._id }).sort({ checkedAt: 1 }).lean(),
       Coupon.find({ isActive: true, expiresAt: { $gt: new Date() } }).lean(),
     ]);
+
+    const listings = [...rawListings].sort((a, b) => {
+      const aOk = a.price !== null && a.price !== undefined && a.price > 0 && a.availability !== 'price_unavailable' && a.availability !== 'out_of_stock';
+      const bOk = b.price !== null && b.price !== undefined && b.price > 0 && b.availability !== 'price_unavailable' && b.availability !== 'out_of_stock';
+      if (aOk && !bOk) return -1;
+      if (!aOk && bOk) return 1;
+      if (aOk && bOk) return a.price - b.price;
+      return 0;
+    });
 
     // Best coupon calculation
     const bestListing = listings[0] || null;
@@ -571,6 +629,24 @@ const getProductListings = async (req, res, next) => {
   }
 };
 
+const importProductUrls = async (req, res, next) => {
+  try {
+    const result = await importAndCompareUrls(req.body);
+    return sendSuccess(res, result, 'Product URLs imported and compared', 201);
+  } catch (error) {
+    next(new AppError(error.message, 400));
+  }
+};
+
+const refreshLivePrices = async (req, res, next) => {
+  try {
+    const result = await refreshProductLivePrices(req.params.id);
+    return sendSuccess(res, result, 'Live prices refreshed');
+  } catch (error) {
+    next(new AppError(error.message, 400));
+  }
+};
+
 module.exports = {
   listProducts,
   getSuggestions,
@@ -583,4 +659,6 @@ module.exports = {
   getLookalikes,
   compareSpecifications,
   fetchProductByUrl,
+  importProductUrls,
+  refreshLivePrices,
 };

@@ -67,7 +67,7 @@ const productSchema = new mongoose.Schema(
     },
     currentBestPrice: {
       type: Number,
-      default: 0,
+      default: null,
     },
     currency: {
       type: String,

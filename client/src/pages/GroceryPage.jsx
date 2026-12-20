@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { Link } from 'react-router-dom';
 import { useQuery, useMutation } from '@tanstack/react-query';
 import { Plus, Minus, Trash2, ShoppingBasket, ExternalLink, Search } from 'lucide-react';
 import api from '../services/api';
@@ -196,10 +197,13 @@ export const GroceryPage = () => {
                         {p.quantity} {p.unit}
                       </span>
                     </div>
-                    <h3 className="text-sm font-semibold text-slate-900 dark:text-white mt-1 line-clamp-2">
+                    <Link
+                      to={`/products/${p._id}`}
+                      className="block text-sm font-semibold text-slate-900 dark:text-white mt-1 line-clamp-2 hover:text-emerald-700 dark:hover:text-emerald-400"
+                    >
                       {p.name}
-                    </h3>
-                    {p.pricePerUnit && (
+                    </Link>
+                    {p.pricePerUnit > 0 && (
                       <div className="text-[11px] text-slate-500 mt-0.5">
                         Unit rate: {formatPrice(p.pricePerUnit, p.currency)} / {p.unit}
                       </div>
@@ -212,7 +216,7 @@ export const GroceryPage = () => {
                           className="inline-flex items-center gap-1 rounded bg-slate-100 dark:bg-slate-800 px-2 py-1 text-[11px] font-medium hover:bg-slate-200 dark:hover:bg-slate-700"
                           title={`Open ${l.storeName} product page`}
                         >
-                          {l.storeName}: {formatPrice(l.price, l.currency)}
+                          {l.storeName}: {l.price !== null && l.price > 0 ? formatPrice(l.price, l.currency) : 'Unavailable'}
                           <ExternalLink className="h-2.5 w-2.5" />
                         </button>
                       ))}
@@ -220,9 +224,15 @@ export const GroceryPage = () => {
                   </div>
 
                   <div className="flex items-center justify-between pt-2 border-t border-slate-100 dark:border-slate-800">
-                    <span className="text-base font-bold text-emerald-700 dark:text-emerald-400">
-                      {formatPrice(p.currentBestPrice, p.currency)}
-                    </span>
+                    {p.currentBestPrice !== null && p.currentBestPrice > 0 ? (
+                      <span className="text-base font-bold text-emerald-700 dark:text-emerald-400">
+                        {formatPrice(p.currentBestPrice, p.currency)}
+                      </span>
+                    ) : (
+                      <span className="text-xs font-semibold text-amber-700 dark:text-amber-400">
+                        Price Unavailable
+                      </span>
+                    )}
                     <button
                       onClick={() => addToBasket(p)}
                       className="inline-flex items-center gap-1 rounded-md bg-slate-900 dark:bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-800"

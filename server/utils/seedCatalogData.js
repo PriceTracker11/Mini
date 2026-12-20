@@ -1,4 +1,5 @@
 const { buildRetailerSearchUrl } = require('./urlValidator');
+const { selectProductImageByName } = require('./productImagePools');
 
 const PRODUCT_CATEGORIES = [
   { name: 'Smartphones', slug: 'smartphones', iconName: 'Smartphone', displayOrder: 1 },
@@ -277,24 +278,8 @@ const BRAND_IMAGES = {
   ],
 };
 
-const getEcommerceProductImage = (categorySlug, brand = '', index = 0) => {
-  const pool = ECOMMERCE_IMAGES_BY_CATEGORY[categorySlug] || ECOMMERCE_IMAGES_BY_CATEGORY.smartphones;
-  const lowerBrand = String(brand).toLowerCase().trim();
-
-  if (lowerBrand) {
-    // 1. Exact brand+category match inside category pool (e.g., Apple in smartphones/laptops/tablets)
-    const catBrandMatches = pool.filter((url) => url.toLowerCase().includes(lowerBrand));
-    if (catBrandMatches.length > 0) {
-      return catBrandMatches[Math.abs(index) % catBrandMatches.length];
-    }
-    // 2. Brand-specific real product packaging pool (e.g., Amul, Nestle, Aashirvaad, ITC, Tata, etc.)
-    const brandPool = BRAND_IMAGES[lowerBrand];
-    if (brandPool && brandPool.length > 0) {
-      return brandPool[Math.abs(index) % brandPool.length];
-    }
-  }
-
-  return pool[Math.abs(index) % pool.length];
+const getEcommerceProductImage = (categorySlug, brand = '', index = 0, productName = '') => {
+  return selectProductImageByName(productName || `${brand} ${categorySlug} ${index}`, categorySlug, brand);
 };
 
 const buildStoreUrl = (storeSlug, queryText) => {
@@ -316,7 +301,7 @@ const generateRegularProducts = () => {
       const price = Math.round(base * (0.75 + (i % 6) * 0.14));
       const mrp = Math.round(price * 1.18);
 
-      const imageUrl = getEcommerceProductImage(cat.slug, brand, i - 1);
+      const imageUrl = selectProductImageByName(name, cat.slug, brand);
 
       items.push({
         name,
@@ -393,7 +378,7 @@ const generateGroceryProducts = () => {
       const price = 45 + ((i * 23 + counter) % 450);
       const mrp = Math.round(price * 1.16);
 
-      const imageUrl = getEcommerceProductImage(cat.slug, brand, i - 1);
+      const imageUrl = selectProductImageByName(name, cat.slug, brand);
 
       items.push({
         name,

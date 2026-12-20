@@ -155,9 +155,12 @@ export const WishlistPage = () => {
                             {prod.name}
                           </Link>
                           <div className="text-xs text-slate-500 mt-0.5">
-                            Current: {formatPrice(prod.currentBestPrice, prod.currency)}
+                            Current:{' '}
+                            {prod.currentBestPrice > 0
+                              ? formatPrice(prod.currentBestPrice, prod.currency)
+                              : 'Price Unavailable'}
                             {item.targetPrice && ` | Target: ${formatPrice(item.targetPrice, prod.currency)}`}
-                            {diff !== null && ` | Diff: ${diff > 0 ? '+' : ''}${formatPrice(diff, prod.currency)}`}
+                            {diff !== null && prod.currentBestPrice > 0 && ` | Diff: ${diff > 0 ? '+' : ''}${formatPrice(diff, prod.currency)}`}
                           </div>
                         </div>
                       </div>

@@ -4,7 +4,7 @@ const axios = require('axios');
 const connectDB = require('../config/db');
 const Product = require('../models/Product');
 const ProductListing = require('../models/ProductListing');
-const { getEcommerceProductImage } = require('./seedCatalogData');
+const { selectProductImageByName } = require('./productImagePools');
 
 const inferCategorySlug = (product) => {
   if (product.categorySlug) return product.categorySlug;
@@ -26,16 +26,18 @@ const run = async ({ sync = false } = {}) => {
   const products = await Product.find().sort({ categorySlug: 1, brand: 1, name: 1 }).lean();
 
   let corrected = 0;
-  const brandIndex = {};
+  const usedByCategory = {};
 
   if (sync) {
     for (const p of products) {
+      // Preserve official retailer images on live-imported products
+      if (p.isSampleData === false && p.imageUrl) {
+        continue;
+      }
       const catSlug = inferCategorySlug(p);
-      const key = `${p.brand || 'generic'}|${catSlug}`;
-      const idx = brandIndex[key] || 0;
-      brandIndex[key] = idx + 1;
+      if (!usedByCategory[catSlug]) usedByCategory[catSlug] = new Set();
 
-      const nextImg = getEcommerceProductImage(catSlug, p.brand, idx);
+      const nextImg = selectProductImageByName(p.name, catSlug, p.brand, usedByCategory[catSlug]);
       if (p.imageUrl !== nextImg) {
         await Product.updateOne({ _id: p._id }, { $set: { imageUrl: nextImg } });
         await ProductListing.updateMany({ productId: p._id }, { $set: { imageUrl: nextImg } });

@@ -4,15 +4,21 @@ import { Link } from 'react-router-dom';
 import api from '../services/api';
 import { useCurrency } from '../context/CurrencyContext';
 import { EmptyState } from '../components/common/StateViews';
+import { ProductImage } from '../components/common/ProductImage';
 
 export const ComparePage = () => {
   const { formatPrice } = useCurrency();
   const [selectedIds, setSelectedIds] = useState([]);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [categoryFilter, setCategoryFilter] = useState('');
 
   const { data: catalogData } = useQuery({
-    queryKey: ['allProductsForCompare'],
+    queryKey: ['allProductsForCompare', searchQuery, categoryFilter],
     queryFn: async () => {
-      const res = await api.get('/products?limit=30&isGrocery=false');
+      const params = new URLSearchParams({ limit: '40', isGrocery: 'false' });
+      if (searchQuery.trim()) params.set('q', searchQuery.trim());
+      if (categoryFilter) params.set('category', categoryFilter);
+      const res = await api.get(`/products?${params.toString()}`);
       return res.data.data.products;
     },
   });
@@ -45,9 +51,35 @@ export const ComparePage = () => {
         </p>
       </div>
 
-      <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 mb-6">
-        <div className="text-xs font-semibold uppercase tracking-wider text-slate-500 mb-3">
-          Select Products ({selectedIds.length}/4 selected)
+      <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 mb-6 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+            Select Products ({selectedIds.length}/4 selected)
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Search products (e.g. Galaxy S25)..."
+              className="rounded-md border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-1.5 text-xs"
+            />
+            <select
+              value={categoryFilter}
+              onChange={(e) => setCategoryFilter(e.target.value)}
+              className="rounded-md border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-2.5 py-1.5 text-xs"
+            >
+              <option value="">All 8 Categories</option>
+              <option value="smartphones">Smartphones</option>
+              <option value="laptops">Laptops</option>
+              <option value="tablets">Tablets</option>
+              <option value="monitors">Monitors</option>
+              <option value="headphones">Headphones</option>
+              <option value="earbuds">Earbuds</option>
+              <option value="smartwatches">Smartwatches</option>
+              <option value="tvs">TVs</option>
+            </select>
+          </div>
         </div>
         <div className="flex flex-wrap gap-2">
           {(catalogData || []).map((p) => {
@@ -86,6 +118,12 @@ export const ComparePage = () => {
                 </th>
                 {comparisonData.products.map((p) => (
                   <th key={p._id} className="p-4 min-w-[200px]">
+                    <ProductImage
+                      src={p.imageUrl}
+                      alt={p.name}
+                      categorySlug={p.categorySlug}
+                      className="h-24 w-24 mb-2"
+                    />
                     <Link
                       to={`/products/${p._id}`}
                       className="font-semibold text-slate-900 dark:text-white hover:text-emerald-600"
@@ -94,7 +132,7 @@ export const ComparePage = () => {
                     </Link>
                     <div className="text-xs text-slate-500 mt-0.5">{p.modelNumber}</div>
                     <div className="text-base font-bold text-emerald-700 dark:text-emerald-400 mt-1">
-                      {formatPrice(p.currentBestPrice, p.currency)}
+                      {p.currentBestPrice > 0 ? formatPrice(p.currentBestPrice, p.currency) : 'Price Unavailable'}
                     </div>
                   </th>
                 ))}

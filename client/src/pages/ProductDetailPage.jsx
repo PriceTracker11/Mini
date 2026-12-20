@@ -16,6 +16,7 @@ import {
   Tag,
   AlertCircle,
   Trash2,
+  RefreshCw,
 } from 'lucide-react';
 import api from '../services/api';
 import { useAuth } from '../context/AuthContext';
@@ -177,6 +178,28 @@ export const ProductDetailPage = () => {
     },
   });
 
+  const [refreshSummary, setRefreshSummary] = useState(null);
+
+  const refreshLiveMutation = useMutation({
+    mutationFn: () => api.post(`/products/${id}/refresh-live`),
+    onSuccess: (res) => {
+      const summary = res.data?.data?.offersSummary || [];
+      setRefreshSummary(summary);
+      const okCount = summary.filter((s) => s.priceStatus === 'verified_live').length;
+      const failCount = summary.length - okCount;
+      addToast(
+        failCount > 0
+          ? `Live refresh: ${okCount} retailer(s) updated, ${failCount} unavailable.`
+          : 'Live store prices refreshed.',
+        failCount > 0 ? 'info' : 'success'
+      );
+      queryClient.invalidateQueries({ queryKey: ['product', id] });
+      queryClient.invalidateQueries({ queryKey: ['delivery', id] });
+      queryClient.invalidateQueries({ queryKey: ['priceHistory', id] });
+    },
+    onError: (err) => addToast(err.response?.data?.message || 'Failed to refresh live prices.', 'error'),
+  });
+
   if (isLoading) {
     return (
       <div className="max-w-7xl mx-auto px-4 sm:px-6 py-8">
@@ -230,12 +253,20 @@ export const ProductDetailPage = () => {
           <div className="mt-5 flex flex-wrap items-baseline gap-4 pb-5 border-b border-slate-100 dark:border-slate-800">
             <div>
               <div className="text-xs text-slate-500">Best Listed Price</div>
-              <div className="text-3xl font-bold text-slate-900 dark:text-white">
-                {formatPrice(product.currentBestPrice, origCurrency)}
-              </div>
-              {currency !== origCurrency && (
-                <div className="text-xs text-slate-500">
-                  Original retailer currency: {formatOriginalPrice(product.currentBestPrice, origCurrency)}
+              {product.currentBestPrice !== null && product.currentBestPrice !== undefined && product.currentBestPrice > 0 ? (
+                <>
+                  <div className="text-3xl font-bold text-slate-900 dark:text-white">
+                    {formatPrice(product.currentBestPrice, origCurrency)}
+                  </div>
+                  {currency !== origCurrency && (
+                    <div className="text-xs text-slate-500">
+                      Original retailer currency: {formatOriginalPrice(product.currentBestPrice, origCurrency)}
+                    </div>
+                  )}
+                </>
+              ) : (
+                <div className="text-xl font-bold text-amber-700 dark:text-amber-400 mt-0.5">
+                  Price Unavailable
                 </div>
               )}
             </div>
@@ -392,11 +423,22 @@ export const ProductDetailPage = () => {
             >
               Detect Location
             </button>
+            {!product.isSampleData && (
+              <button
+                type="button"
+                onClick={() => refreshLiveMutation.mutate()}
+                disabled={refreshLiveMutation.isPending}
+                className="inline-flex items-center gap-1 rounded-md bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-500 disabled:opacity-60"
+              >
+                <RefreshCw className={`h-3.5 w-3.5 ${refreshLiveMutation.isPending ? 'animate-spin' : ''}`} />
+                {refreshLiveMutation.isPending ? 'Refreshing...' : 'Refresh Live Prices'}
+              </button>
+            )}
           </div>
         </div>
 
         {deliveryData && (
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-5">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 mb-5">
             {deliveryData.cheapestProduct && (
               <div className="rounded-md border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/50 p-3 text-xs">
                 <div className="text-slate-500">Cheapest Product Price</div>
@@ -423,6 +465,36 @@ export const ProductDetailPage = () => {
                 </div>
               </div>
             )}
+            <div className="rounded-md border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/50 p-3 text-xs">
+              <div className="text-slate-500">Retailer Price Difference</div>
+              <div className="font-bold text-slate-900 dark:text-white mt-0.5">
+                {deliveryData.priceDifference !== null && deliveryData.priceDifference !== undefined
+                  ? formatPrice(deliveryData.priceDifference, origCurrency)
+                  : `${deliveryData.verifiedOfferCount || 0} verified offer`}
+              </div>
+            </div>
+          </div>
+        )}
+
+        {refreshSummary && refreshSummary.length > 0 && (
+          <div className="mb-4 rounded-md border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/40 p-3 text-xs space-y-1">
+            <div className="font-semibold text-slate-800 dark:text-slate-200">
+              Latest Live Refresh Status
+            </div>
+            {refreshSummary.map((s, idx) => (
+              <div key={idx} className="flex flex-wrap items-center gap-2">
+                <span className="font-semibold">{s.store}:</span>
+                {s.priceStatus === 'verified_live' ? (
+                  <span className="text-emerald-700 dark:text-emerald-400 font-medium">
+                    Verified {formatPrice(s.price, origCurrency)}
+                  </span>
+                ) : (
+                  <span className="text-amber-700 dark:text-amber-400">
+                    Price Unavailable — {s.statusReason}
+                  </span>
+                )}
+              </div>
+            ))}
           </div>
         )}
 
@@ -431,58 +503,167 @@ export const ProductDetailPage = () => {
             <thead className="border-b border-slate-200 dark:border-slate-800 text-xs text-slate-500 uppercase">
               <tr>
                 <th className="py-3 pr-4">Store</th>
-                <th className="py-3 pr-4">Seller</th>
+                <th className="py-3 pr-4">Availability</th>
                 <th className="py-3 pr-4">Price</th>
                 <th className="py-3 pr-4">Delivery</th>
+                <th className="py-3 pr-4">Discount</th>
                 <th className="py-3 pr-4">Final Price</th>
-                <th className="py-3 pr-4">Source</th>
+                <th className="py-3 pr-4">Last Updated</th>
                 <th className="py-3 text-right">Action</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-              {(deliveryData?.estimates || listings).map((item, idx) => {
-                const listing = listings.find((l) => String(l._id) === String(item.listingId || item._id)) || item;
-                return (
-                  <tr key={idx}>
-                    <td className="py-3.5 pr-4 font-semibold text-slate-900 dark:text-white">
-                      {item.storeName}
-                    </td>
-                    <td className="py-3.5 pr-4 text-xs text-slate-600 dark:text-slate-400">
-                      {listing.sellerName || 'Authorized Seller'}
-                    </td>
-                    <td className="py-3.5 pr-4 font-semibold">
-                      {formatPrice(item.productPrice ?? listing.price, origCurrency)}
-                    </td>
-                    <td className="py-3.5 pr-4 text-xs text-slate-600 dark:text-slate-400">
-                      {item.estimatedDateText || 'Delivery estimate unavailable'}
-                      {item.deliveryCharge > 0 && ` (+${formatPrice(item.deliveryCharge, origCurrency)})`}
-                    </td>
-                    <td className="py-3.5 pr-4 font-bold text-emerald-700 dark:text-emerald-400">
-                      {item.finalPrice !== null && item.finalPrice !== undefined
-                        ? formatPrice(item.finalPrice, origCurrency)
-                        : formatPrice(listing.price, origCurrency)}
-                    </td>
-                    <td className="py-3.5 pr-4 text-xs text-slate-500">
-                      {listing.dataSource}
-                    </td>
-                    <td className="py-3.5 text-right">
-                      <a
-                        href={listing.productUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        onClick={(e) => {
-                          e.preventDefault();
-                          openValidatedStoreUrl(listing, addToast);
-                        }}
-                        className="inline-flex items-center gap-1 rounded-md bg-slate-900 dark:bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-800"
-                      >
-                        Visit Store
-                        <ExternalLink className="h-3 w-3" />
-                      </a>
-                    </td>
-                  </tr>
-                );
-              })}
+              {(() => {
+                const rows = deliveryData?.estimates || listings;
+                const cheapestListingId = deliveryData?.cheapestFinal?.listingId ||
+                  rows.find(
+                    (r) =>
+                      (r.finalPrice ?? r.price) !== null &&
+                      (r.finalPrice ?? r.price) > 0 &&
+                      r.availability !== 'price_unavailable' &&
+                      r.availability !== 'out_of_stock'
+                  )?.listingId ||
+                  rows.find(
+                    (r) =>
+                      r.price !== null &&
+                      r.price > 0 &&
+                      r.availability !== 'price_unavailable' &&
+                      r.availability !== 'out_of_stock'
+                  )?._id;
+
+                return rows.map((item, idx) => {
+                  const listing = listings.find((l) => String(l._id) === String(item.listingId || item._id)) || item;
+                  const rawPrice = item.productPrice ?? listing.price;
+                  const isUnavailable =
+                    rawPrice === null ||
+                    rawPrice === undefined ||
+                    rawPrice <= 0 ||
+                    listing.availability === 'price_unavailable' ||
+                    item.availability === 'price_unavailable';
+                  const isCheapest =
+                    !isUnavailable &&
+                    String(item.listingId || listing._id) === String(cheapestListingId);
+                  const variant = listing.variant || item.variant || {};
+                  const variantLabel = [variant.color, variant.ram, variant.storage].filter(Boolean).join(' • ');
+
+                  return (
+                    <tr
+                      key={idx}
+                      className={isCheapest ? 'bg-emerald-50/70 dark:bg-emerald-950/25' : ''}
+                    >
+                      <td className="py-3.5 pr-4 font-semibold text-slate-900 dark:text-white">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span>{item.storeName}</span>
+                          {isCheapest && (
+                            <span className="rounded bg-emerald-600 px-1.5 py-0.5 text-[10px] font-bold text-white">
+                              Cheapest Verified
+                            </span>
+                          )}
+                        </div>
+                        {variantLabel && (
+                          <div className="text-[11px] font-normal text-slate-500 mt-0.5">
+                            {variantLabel}
+                          </div>
+                        )}
+                        {listing.variantNote && (
+                          <div className="text-[10px] font-normal text-amber-700 dark:text-amber-400 mt-0.5">
+                            {listing.variantNote}
+                          </div>
+                        )}
+                      </td>
+                      <td className="py-3.5 pr-4 text-xs">
+                        {isUnavailable ? (
+                          <div className="space-y-1 max-w-[240px]">
+                            <span
+                              title={listing.statusReason || 'Live price unavailable from retailer'}
+                              className="inline-block rounded bg-amber-100 dark:bg-amber-900/40 px-2 py-0.5 font-semibold text-amber-800 dark:text-amber-300"
+                            >
+                              Price Unavailable
+                            </span>
+                            {listing.statusReason && (
+                              <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-snug">
+                                {listing.statusReason}
+                              </p>
+                            )}
+                            {(item.lastVerifiedPrice ?? listing.lastVerifiedPrice) > 0 && (
+                              <p className="text-[10px] text-amber-700 dark:text-amber-400">
+                                Stale last verified: {formatPrice(item.lastVerifiedPrice ?? listing.lastVerifiedPrice, origCurrency)}
+                              </p>
+                            )}
+                          </div>
+                        ) : listing.availability === 'out_of_stock' ? (
+                          <span className="inline-block rounded bg-rose-100 dark:bg-rose-900/40 px-2 py-0.5 font-semibold text-rose-700 dark:text-rose-300">
+                            Out of Stock
+                          </span>
+                        ) : (
+                          <span className="inline-block rounded bg-emerald-100 dark:bg-emerald-900/40 px-2 py-0.5 font-semibold text-emerald-800 dark:text-emerald-300">
+                            In Stock
+                          </span>
+                        )}
+                      </td>
+                      <td className="py-3.5 pr-4 font-semibold">
+                        {isUnavailable ? (
+                          <span className="text-xs font-medium text-slate-500">Price Unavailable</span>
+                        ) : (
+                          formatPrice(rawPrice, origCurrency)
+                        )}
+                      </td>
+                      <td className="py-3.5 pr-4 text-xs text-slate-600 dark:text-slate-400">
+                        {isUnavailable ? (
+                          <span>—</span>
+                        ) : (
+                          <>
+                            {item.estimatedDateText || 'Delivery estimate unavailable'}
+                            {item.deliveryCharge > 0 && ` (+${formatPrice(item.deliveryCharge, origCurrency)})`}
+                          </>
+                        )}
+                      </td>
+                      <td className="py-3.5 pr-4 text-xs text-slate-600 dark:text-slate-400">
+                        {isUnavailable ? (
+                          <span>—</span>
+                        ) : item.eligibleDiscount > 0 ? (
+                          <span className="font-semibold text-emerald-700 dark:text-emerald-400">
+                            -{formatPrice(item.eligibleDiscount, origCurrency)}
+                            {item.appliedCouponCode ? ` (${item.appliedCouponCode})` : ''}
+                          </span>
+                        ) : listing.discount > 0 ? (
+                          <span>{listing.discount}% off MRP</span>
+                        ) : (
+                          <span>No discount</span>
+                        )}
+                      </td>
+                      <td className="py-3.5 pr-4 font-bold text-emerald-700 dark:text-emerald-400">
+                        {isUnavailable ? (
+                          <span className="text-xs font-medium text-slate-500">Price Unavailable</span>
+                        ) : item.finalPrice !== null && item.finalPrice !== undefined ? (
+                          formatPrice(item.finalPrice, origCurrency)
+                        ) : (
+                          formatPrice(rawPrice, origCurrency)
+                        )}
+                      </td>
+                      <td className="py-3.5 pr-4 text-xs text-slate-500">
+                        <div>{listing.lastUpdated ? new Date(listing.lastUpdated).toLocaleString('en-IN', { dateStyle: 'short', timeStyle: 'short' }) : '—'}</div>
+                        <div className="text-[10px] text-slate-400">{listing.dataSource}</div>
+                      </td>
+                      <td className="py-3.5 text-right">
+                        <a
+                          href={listing.productUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          onClick={(e) => {
+                            e.preventDefault();
+                            openValidatedStoreUrl(listing, addToast);
+                          }}
+                          className="inline-flex items-center gap-1 rounded-md bg-slate-900 dark:bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-800"
+                        >
+                          Visit Store
+                          <ExternalLink className="h-3 w-3" />
+                        </a>
+                      </td>
+                    </tr>
+                  );
+                });
+              })()}
             </tbody>
           </table>
         </div>

@@ -26,12 +26,12 @@ const productListingSchema = new mongoose.Schema(
     },
     price: {
       type: Number,
-      required: true,
+      default: null,
       min: 0,
     },
     mrp: {
       type: Number,
-      required: true,
+      default: null,
       min: 0,
     },
     discount: {
@@ -58,8 +58,34 @@ const productListingSchema = new mongoose.Schema(
     },
     availability: {
       type: String,
-      enum: ['in_stock', 'low_stock', 'out_of_stock', 'unknown'],
+      enum: ['in_stock', 'low_stock', 'out_of_stock', 'price_unavailable', 'unknown'],
       default: 'in_stock',
+    },
+    priceStatus: {
+      type: String,
+      enum: ['verified_live', 'unavailable', 'sample'],
+      default: 'sample',
+    },
+    statusReason: {
+      type: String,
+      default: '',
+    },
+    lastVerifiedPrice: {
+      type: Number,
+      default: null,
+    },
+    lastVerifiedAt: {
+      type: Date,
+      default: null,
+    },
+    variant: {
+      color: { type: String, default: '' },
+      ram: { type: String, default: '' },
+      storage: { type: String, default: '' },
+    },
+    variantNote: {
+      type: String,
+      default: '',
     },
     rating: {
       type: Number,

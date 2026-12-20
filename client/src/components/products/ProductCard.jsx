@@ -28,8 +28,18 @@ export const ProductCard = ({ product }) => {
   useEffect(() => {
     setImgError(false);
   }, [product.imageUrl]);
-  const bestListing = product.bestListing || (product.listings && product.listings[0]) || null;
+  const bestListing = product.bestListing || (product.listings && product.listings.find((l) => l.price > 0 && l.availability !== 'price_unavailable' && l.availability !== 'out_of_stock')) || null;
   const displayPrice = bestListing ? bestListing.price : product.currentBestPrice;
+  const hasValidPrice = displayPrice !== null && displayPrice !== undefined && Number(displayPrice) > 0;
+  const verifiedOfferCount =
+    product.verifiedOfferCount ??
+    (product.listings
+      ? product.listings.filter(
+          (l) => l.price !== null && l.price > 0 && l.availability !== 'price_unavailable' && l.availability !== 'out_of_stock'
+        ).length
+      : hasValidPrice
+        ? 1
+        : 0);
   const originalCurrency = product.currency || 'INR';
   const discount = product.maxDiscount || bestListing?.discount || 0;
   const hasValidImage = Boolean(product.imageUrl && /^https?:\/\//i.test(product.imageUrl) && !imgError);
@@ -86,16 +96,29 @@ export const ProductCard = ({ product }) => {
       <div className="pt-2 border-t border-slate-100 dark:border-slate-800">
         <div className="flex items-baseline justify-between gap-2">
           <div>
-            <div className="text-lg font-bold text-slate-900 dark:text-white">
-              {formatPrice(displayPrice, originalCurrency)}
-            </div>
-            {currency !== originalCurrency && (
-              <div className="text-[11px] text-slate-500 dark:text-slate-400">
-                Original: {formatOriginalPrice(displayPrice, originalCurrency)}
+            {hasValidPrice ? (
+              <>
+                <div className="text-lg font-bold text-slate-900 dark:text-white">
+                  {formatPrice(displayPrice, originalCurrency)}
+                </div>
+                {currency !== originalCurrency && (
+                  <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                    Original: {formatOriginalPrice(displayPrice, originalCurrency)}
+                  </div>
+                )}
+              </>
+            ) : (
+              <div className="text-sm font-semibold text-amber-700 dark:text-amber-400">
+                Price Unavailable
               </div>
             )}
+            <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+              {verifiedOfferCount > 0
+                ? `${verifiedOfferCount} verified offer${verifiedOfferCount > 1 ? 's' : ''}`
+                : 'No verified offers'}
+            </div>
           </div>
-          {bestListing && (
+          {bestListing && hasValidPrice && (
             <span className="text-xs font-medium text-slate-600 dark:text-slate-300 bg-slate-100 dark:bg-slate-800 px-2 py-1 rounded">
               {bestListing.storeName}
             </span>

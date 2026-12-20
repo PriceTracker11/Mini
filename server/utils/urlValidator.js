@@ -21,6 +21,12 @@ const APPROVED_RETAILERS = {
   'www.zeptonow.com': { slug: 'zepto', name: 'Zepto' },
   'swiggy.com': { slug: 'swiggy-instamart', name: 'Swiggy Instamart' },
   'www.swiggy.com': { slug: 'swiggy-instamart', name: 'Swiggy Instamart' },
+  'firstcry.com': { slug: 'firstcry', name: 'FirstCry' },
+  'www.firstcry.com': { slug: 'firstcry', name: 'FirstCry' },
+  'licious.in': { slug: 'licious', name: 'Licious' },
+  'www.licious.in': { slug: 'licious', name: 'Licious' },
+  'freshtohome.com': { slug: 'freshtohome', name: 'FreshToHome' },
+  'www.freshtohome.com': { slug: 'freshtohome', name: 'FreshToHome' },
 };
 
 const isPrivateOrLocalHost = (hostname = '') => {
@@ -119,6 +125,12 @@ const buildRetailerSearchUrl = (storeSlug, queryText = '') => {
       return `https://www.zeptonow.com/search?query=${q}`;
     case 'swiggy-instamart':
       return `https://www.swiggy.com/instamart/search?custom_back=true&query=${q}`;
+    case 'firstcry':
+      return `https://www.firstcry.com/search?q=${q}`;
+    case 'licious':
+      return `https://www.licious.in/search?q=${q}`;
+    case 'freshtohome':
+      return `https://www.freshtohome.com/search?q=${q}`;
     default:
       return '';
   }

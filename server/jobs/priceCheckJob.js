@@ -5,6 +5,7 @@ const Product = require('../models/Product');
 const ProductListing = require('../models/ProductListing');
 const PriceHistory = require('../models/PriceHistory');
 const { getAdapter } = require('../adapters/adapterRegistry');
+const { refreshProductLivePrices } = require('../services/liveUrlExtractor');
 const { sendPriceNotification } = require('../notifications/notificationService');
 const env = require('../config/env');
 const logger = require('../utils/logger');
@@ -32,35 +33,50 @@ const runPriceCheckCycle = async () => {
       const product = await Product.findById(productId);
       if (!product) continue;
 
-      const listings = await ProductListing.find({ productId: product._id }).populate('storeId');
+      const previousBest = product.currentBestPrice;
       let minCurrentPrice = Infinity;
 
-      for (const listing of listings) {
-        const storeSlug = listing.storeId?.slug || 'amazon-in';
-        const adapter = getAdapter(storeSlug);
-        if (adapter) {
-          const normalized = await adapter.fetchProductListing(product, listing);
-          listing.price = normalized.price;
-          listing.lastUpdated = new Date();
-          await listing.save();
-
-          await PriceHistory.create({
+      if (product.isSampleData === false) {
+        try {
+          const refreshed = await refreshProductLivePrices(product._id);
+          if (refreshed?.product?.currentBestPrice > 0) {
+            minCurrentPrice = refreshed.product.currentBestPrice;
+          }
+        } catch (refreshErr) {
+          logger.warn('Live price refresh failed in cron job', {
             productId: product._id,
-            storeId: listing.storeId._id || listing.storeId,
-            price: normalized.price,
-            currency: normalized.currency,
-            availability: normalized.availability,
-            checkedAt: new Date(),
-            dataSource: normalized.dataSource,
+            message: refreshErr.message,
           });
         }
-        if (listing.price < minCurrentPrice) {
-          minCurrentPrice = listing.price;
+      } else {
+        const listings = await ProductListing.find({ productId: product._id }).populate('storeId');
+
+        for (const listing of listings) {
+          const storeSlug = listing.storeId?.slug || 'amazon-in';
+          const adapter = getAdapter(storeSlug);
+          if (adapter) {
+            const normalized = await adapter.fetchProductListing(product, listing);
+            listing.price = normalized.price;
+            listing.lastUpdated = new Date();
+            await listing.save();
+
+            await PriceHistory.create({
+              productId: product._id,
+              storeId: listing.storeId._id || listing.storeId,
+              price: normalized.price,
+              currency: normalized.currency,
+              availability: normalized.availability,
+              checkedAt: new Date(),
+              dataSource: normalized.dataSource,
+            });
+          }
+          if (listing.price !== null && listing.price < minCurrentPrice) {
+            minCurrentPrice = listing.price;
+          }
         }
       }
 
       if (minCurrentPrice < Infinity) {
-        const previousBest = product.currentBestPrice;
         product.currentBestPrice = minCurrentPrice;
         if (product.lowestPrice === 0 || minCurrentPrice < product.lowestPrice) {
           product.lowestPrice = minCurrentPrice;

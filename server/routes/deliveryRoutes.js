@@ -29,11 +29,18 @@ router.get('/compare/:productId', async (req, res, next) => {
       const store = listing.storeId || {};
       const supportsDelivery = store.supportsDeliveryEstimate !== false;
 
-      if (!supportsDelivery || listing.availability === 'out_of_stock') {
+      const hasValidPrice =
+        listing.price !== null &&
+        listing.price !== undefined &&
+        Number(listing.price) > 0 &&
+        listing.availability !== 'price_unavailable' &&
+        listing.availability !== 'out_of_stock';
+
+      if (!supportsDelivery || !hasValidPrice) {
         return {
           listingId: listing._id,
           storeName: listing.storeName,
-          productPrice: listing.price,
+          productPrice: listing.price ?? null,
           deliveryCharge: null,
           eligibleDiscount: 0,
           finalPrice: null,
@@ -41,8 +48,16 @@ router.get('/compare/:productId', async (req, res, next) => {
           estimatedDateText:
             listing.availability === 'out_of_stock'
               ? 'Out of stock'
-              : 'Delivery estimate unavailable',
+              : listing.availability === 'price_unavailable' || listing.price === null
+                ? 'Price unavailable'
+                : 'Delivery estimate unavailable',
           availability: listing.availability,
+          priceStatus: listing.priceStatus || (hasValidPrice ? 'verified_live' : 'unavailable'),
+          statusReason: listing.statusReason || '',
+          lastVerifiedPrice: listing.lastVerifiedPrice ?? null,
+          lastVerifiedAt: listing.lastVerifiedAt ?? null,
+          variant: listing.variant || {},
+          variantNote: listing.variantNote || '',
           productUrl: listing.productUrl,
         };
       }
@@ -77,19 +92,22 @@ router.get('/compare/:productId', async (req, res, next) => {
       const adjustedDays =
         baseDays !== null && pincode ? Math.max(1, isMetro ? baseDays : baseDays + 2) : baseDays;
 
-      let estimatedDateText = 'Delivery estimate unavailable';
+      let estimatedDateText = deliveryCharge === 0 ? 'Free delivery' : 'Delivery estimate unavailable';
       if (adjustedDays !== null) {
         const targetDate = new Date(Date.now() + adjustedDays * 24 * 60 * 60 * 1000);
-        estimatedDateText = `Est. ${adjustedDays} day${adjustedDays > 1 ? 's' : ''} (${targetDate.toLocaleDateString(
-          'en-IN',
-          { month: 'short', day: 'numeric' }
-        )})`;
+        const dateStr = targetDate.toLocaleDateString('en-IN', { month: 'short', day: 'numeric' });
+        estimatedDateText =
+          deliveryCharge === 0
+            ? `Free delivery (${adjustedDays}d, by ${dateStr})`
+            : `Est. ${adjustedDays} day${adjustedDays > 1 ? 's' : ''} (${dateStr})`;
       }
 
       return {
         listingId: listing._id,
         storeName: listing.storeName,
         productPrice: listing.price,
+        mrp: listing.mrp ?? null,
+        discountPercent: listing.discount || 0,
         deliveryCharge,
         eligibleDiscount,
         appliedCouponCode,
@@ -97,6 +115,11 @@ router.get('/compare/:productId', async (req, res, next) => {
         estimatedDays: adjustedDays,
         estimatedDateText,
         availability: listing.availability,
+        priceStatus: listing.priceStatus || 'verified_live',
+        statusReason: listing.statusReason || '',
+        variant: listing.variant || {},
+        variantNote: listing.variantNote || '',
+        lastUpdated: listing.lastUpdated,
         productUrl: listing.productUrl,
       };
     });
@@ -104,6 +127,11 @@ router.get('/compare/:productId', async (req, res, next) => {
     const available = estimates.filter((e) => e.finalPrice !== null);
     const cheapestProduct = [...available].sort((a, b) => a.productPrice - b.productPrice)[0] || null;
     const cheapestFinal = [...available].sort((a, b) => a.finalPrice - b.finalPrice)[0] || null;
+    const highestFinal = [...available].sort((a, b) => b.finalPrice - a.finalPrice)[0] || null;
+    const priceDifference =
+      available.length >= 2 && cheapestFinal && highestFinal
+        ? highestFinal.finalPrice - cheapestFinal.finalPrice
+        : null;
     const fastestDelivery =
       [...available]
         .filter((e) => e.estimatedDays !== null)
@@ -116,6 +144,8 @@ router.get('/compare/:productId', async (req, res, next) => {
         estimates,
         cheapestProduct,
         cheapestFinal,
+        priceDifference,
+        verifiedOfferCount: available.length,
         fastestDelivery,
       },
       'Delivery comparison retrieved'

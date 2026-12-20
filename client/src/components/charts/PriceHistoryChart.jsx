@@ -91,16 +91,22 @@ export const PriceHistoryChart = ({ productId }) => {
           </div>
           <div className="rounded-md bg-slate-50 dark:bg-slate-800/60 p-3">
             <div className="text-xs text-slate-500 dark:text-slate-400">Period Change</div>
-            <div
-              className={`text-sm font-bold mt-0.5 ${
-                stats.percentageChange <= 0
-                  ? 'text-emerald-700 dark:text-emerald-400'
-                  : 'text-rose-600 dark:text-rose-400'
-              }`}
-            >
-              {stats.percentageChange > 0 ? '+' : ''}
-              {stats.percentageChange}%
-            </div>
+            {stats.observationCount >= 2 ? (
+              <div
+                className={`text-sm font-bold mt-0.5 ${
+                  stats.percentageChange <= 0
+                    ? 'text-emerald-700 dark:text-emerald-400'
+                    : 'text-rose-600 dark:text-rose-400'
+                }`}
+              >
+                {stats.percentageChange > 0 ? '+' : ''}
+                {stats.percentageChange}%
+              </div>
+            ) : (
+              <div className="text-xs font-medium text-slate-500 mt-1">
+                Insufficient data ({stats.observationCount || 0} obs)
+              </div>
+            )}
           </div>
         </div>
       )}

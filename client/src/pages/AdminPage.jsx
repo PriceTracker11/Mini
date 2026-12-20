@@ -421,7 +421,9 @@ export const AdminPage = () => {
                     </td>
                     <td className="py-2.5 pr-4">{p.brand}</td>
                     <td className="py-2.5 pr-4">{p.categorySlug}</td>
-                    <td className="py-2.5 pr-4">{formatPrice(p.currentBestPrice, p.currency)}</td>
+                    <td className="py-2.5 pr-4">
+                      {p.currentBestPrice > 0 ? formatPrice(p.currentBestPrice, p.currency) : 'Price Unavailable'}
+                    </td>
                     <td className="py-2.5 text-right">
                       <div className="inline-flex items-center gap-1">
                         <button
@@ -493,7 +495,9 @@ export const AdminPage = () => {
                     <td className="py-2.5 pr-4">
                       {g.quantity} {g.unit}
                     </td>
-                    <td className="py-2.5 pr-4">{formatPrice(g.currentBestPrice, g.currency)}</td>
+                    <td className="py-2.5 pr-4">
+                      {g.currentBestPrice > 0 ? formatPrice(g.currentBestPrice, g.currency) : 'Price Unavailable'}
+                    </td>
                     <td className="py-2.5 text-right">
                       <div className="inline-flex items-center gap-1">
                         <button
