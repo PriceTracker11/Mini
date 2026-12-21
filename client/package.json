@@ -10,6 +10,7 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@netlify/database": "^2.0.6",
     "@tanstack/react-query": "^5.64.1",
     "axios": "^1.7.9",
     "i18next": "^24.2.1",
