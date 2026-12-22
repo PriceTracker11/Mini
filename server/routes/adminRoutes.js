@@ -1,6 +1,6 @@
 const express = require('express');
 const crypto = require('crypto');
-const nodemailer = require('nodemailer');
+// const nodemailer = require('nodemailer');
 const router = express.Router();
 const User = require('../models/User');
 const AdminInvitation = require('../models/AdminInvitation');
@@ -300,45 +300,84 @@ router.post('/invitations', async (req, res, next) => {
       return next(new AppError('Valid recipient email is required.', 400));
     }
 
-    const emailUser = process.env.EMAIL_USER;
-    const emailPass = process.env.EMAIL_APP_PASSWORD;
-    if (!emailUser || !emailPass) {
-      return next(
-        new AppError(
-          'Gmail SMTP credentials (EMAIL_USER and EMAIL_APP_PASSWORD) must be configured in server/.env before sending admin invitations.',
-          503
-        )
-      );
-    }
+    
+const brevoApiKey = process.env.BREVO_API_KEY;
+const senderEmail =
+  process.env.BREVO_SENDER_EMAIL || process.env.EMAIL_USER;
 
-    const rawToken = crypto.randomBytes(32).toString('hex');
-    const tokenHash = crypto.createHash('sha256').update(rawToken).digest('hex');
-    const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000);
-    const acceptUrl = `${env.clientUrl}/accept-admin-invite?token=${rawToken}`;
+if (!brevoApiKey || !senderEmail) {
+  return next(
+    new AppError('Brevo email service is not configured.', 503)
+  );
+}
 
-    const transporter = nodemailer.createTransport({
-      host: process.env.EMAIL_HOST || 'smtp.gmail.com',
-      port: parseInt(process.env.EMAIL_PORT, 10) || 587,
-      secure: process.env.EMAIL_SECURE === 'true',
-      auth: { user: emailUser, pass: emailPass },
-    });
+const rawToken = crypto.randomBytes(32).toString('hex');
+const tokenHash = crypto
+  .createHash('sha256')
+  .update(rawToken)
+  .digest('hex');
 
-    await transporter.sendMail({
-      from: `"PriceTrack" <${emailUser}>`,
-      to: email,
+const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000);
+const acceptUrl =
+  `${env.clientUrl}/accept-admin-invite?token=${rawToken}`;
+
+const emailHtml = `
+  <div style="font-family: Arial, sans-serif; max-width: 560px; margin: 0 auto; padding: 24px; border: 1px solid #e2e8f0; border-radius: 8px;">
+    <h2 style="color: #0f172a;">PriceTrack Admin Invitation</h2>
+    <p style="color: #334155;">Hello,</p>
+    <p style="color: #334155;">
+      You have received an invitation to become an administrator
+      of PriceTrack. Click below to accept your invitation.
+    </p>
+    <p style="margin: 24px 0;">
+      <a href="${acceptUrl}"
+        style="background-color: #059669; color: white; padding: 12px 20px; text-decoration: none; border-radius: 6px; font-weight: bold;">
+        Accept Admin Invitation
+      </a>
+    </p>
+    <p style="color: #64748b; font-size: 13px;">
+      This invitation expires after 24 hours.
+      If you were not expecting this email, you can ignore it.
+    </p>
+  </div>
+`;
+
+const brevoResponse = await fetch(
+  'https://api.brevo.com/v3/smtp/email',
+  {
+    method: 'POST',
+    headers: {
+      accept: 'application/json',
+      'api-key': brevoApiKey,
+      'content-type': 'application/json',
+    },
+    body: JSON.stringify({
+      sender: {
+        name: 'PriceTrack',
+        email: senderEmail,
+      },
+      to: [{ email }],
       subject: 'You have been invited to become a PriceTrack Admin',
-      html: `
-        <div style="font-family: Arial, sans-serif; max-width: 560px; margin: 0 auto; padding: 24px; border: 1px solid #e2e8f0; border-radius: 8px;">
-          <h2 style="color: #0f172a;">PriceTrack Admin Invitation</h2>
-          <p style="color: #334155;">Hello,</p>
-          <p style="color: #334155;">You have received an invitation to become an administrator of PriceTrack. Click the button below to accept your invitation.</p>
-          <p style="margin: 24px 0;">
-            <a href="${acceptUrl}" style="background-color: #059669; color: #ffffff; padding: 12px 20px; text-decoration: none; border-radius: 6px; font-weight: bold;">Accept Admin Invitation</a>
-          </p>
-          <p style="color: #64748b; font-size: 13px;">This invitation expires after 24 hours. If you were not expecting this email, you can ignore it.</p>
-        </div>
-      `,
-    });
+      htmlContent: emailHtml,
+    }),
+  }
+);
+
+if (!brevoResponse.ok) {
+  const errorDetails = await brevoResponse.text();
+
+  console.error(
+    'Brevo admin invitation email failed:',
+    brevoResponse.status,
+    errorDetails
+  );
+
+  throw new AppError(
+    'Unable to send admin invitation email. Please try again later.',
+    502
+  );
+}
+
 
     const invitation = await AdminInvitation.create({
       email,
